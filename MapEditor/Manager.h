@@ -1,0 +1,182 @@
+#pragma once
+
+#include <atomic>
+#include <memory>
+#include <random>
+#include <string>
+#include <vector>
+
+#include <SDL3/SDL.h>
+#include <SDL3_ttf/SDL_ttf.h>
+#include <SDL3_image/SDL_image.h>
+
+#include "Singleton.h"
+#include "Commands.h"
+#include "Config.h"
+#include "InputDialog.h"
+#include "Map.h"
+#include "MapView.h"
+#include "TextRenderer.h"
+#include "TileClipboard.h"
+#include "TileSet.h"
+#include "TileSetView.h"
+#include "Undo.h"
+#include "Waypoints.h"
+
+class Manager : private SingletonClient {
+public:
+
+    enum DrawMode { eDRAW, eFLOOD_FILL, eDRAW_SHUFFLE, eFLOOD_FILL_SHUFFLE };
+
+    // ---- life cycle (called from main.cpp) ----
+    bool init(const char* title, int width, int height);
+    void run();                                   // one frame
+    void shutdown();
+    SDL_AppResult handleEvent(SDL_Event* event);
+
+    SDL_Window* getWindow() { return m_Window; }
+    bool m_ShutDown = false;
+
+    // Set before init() to use a different configuration file.
+    void setConfigPath(const std::string& path) { m_ConfigPath = path; }
+
+    // ---- actions ----
+    void executeCommand(int command);
+    bool saveToFile(const std::string& path);
+    bool loadFromFile(const std::string& path);
+    void createNewMap(int w, int h);
+    void resizeMap(int w, int h);
+
+    // ---- access (used by the main loop's helpers and by tests) ----
+    Map* getMap() { return m_Map.get(); }
+    MapView* getMapView() { return m_MapView.get(); }
+    TilesetView* getTilePickerView() { return m_TilePickerView.get(); }
+    TileClipboard& getBrush(int side) { return m_Brush[side]; }
+    UndoManager& getUndo() { return m_Undo; }
+    WaypointState& getWaypoints() { return m_Waypoints; }
+    DrawMode getDrawMode() const { return m_DrawMode; }
+    SDL_Renderer* getRenderer() { return m_Renderer; }
+    Uint32 m_CommandEvent = 0;                    // custom SDL event types
+    Uint32 m_FileEvent = 0;
+    std::atomic<bool> m_FileDialogBusy{ false };
+
+private:
+
+    enum class Interaction { None, Splitter, Picker, Cut, Draw };
+
+    // setup helpers
+    std::string resolvePath(const std::string& name) const;
+    bool createCheckerTextures();
+    SDL_Texture* createChecker(int pattern);
+    void createCursors();
+    void layout();
+
+    // events
+    void onKeyDown(const SDL_Event& e);
+    void onMouseDown(const SDL_Event& e);
+    void onMouseMotion(const SDL_Event& e);
+    void onMouseUp(const SDL_Event& e);
+    void onMouseWheel(const SDL_Event& e);
+    void onFileDialogResult(const SDL_Event& e);
+    void onDialogOk();
+
+    // editing
+    void applyBrushAt(int cellX, int cellY);
+    void finishCut();
+    void updateCutHighlight(SDL_Point cell);
+    void scrollHoveredView(int dx, int dy);
+    void selectLayer(int index);
+    void setDrawMode(DrawMode mode);
+    void recalcWaypointCounter();
+    void waypointCommand(int which);              // 0 place, 1 relocate
+    void fillPathCounter();
+    void addLayer();
+    void removeLayer();
+    void clearCurrentLayer();
+    void clearWholeMap();
+    void fillEdge();
+    void undo();
+
+    // ui
+    void showMessage(const std::string& title, const std::string& text, bool warning);
+    void showAbout();
+    void showOpenDialog();
+    void showSaveDialog();
+    void setPickerColumnsFromMouse(float mouseX);
+    void syncMenu();
+    void updateTitle();
+    void updateCursor();
+    TileClipboard& activeBrush() { return m_Brush[m_ActiveBrush]; }
+    SDL_FRect splitterRect() const;
+    bool mouseInMap() const;
+    bool mouseInPicker() const;
+
+    // rendering
+    void drawBackground(SDL_Texture* checker, const SDL_FRect& area);
+    void drawStatusBar();
+
+    // ---- state ----
+    std::string m_AppTitle;
+    std::string m_ConfigPath = "Configuration.xml";
+    Config m_Config;
+
+    SDL_Window* m_Window = nullptr;
+    SDL_Renderer* m_Renderer = nullptr;
+    bool m_VSync = false;
+    int m_AppWidth = 0, m_AppHeight = 0;
+
+    SDL_Cursor* m_CursorDefault = nullptr;
+    SDL_Cursor* m_CursorCrossHair = nullptr;
+    SDL_Cursor* m_CursorFloodFill = nullptr;
+    SDL_Cursor* m_CursorResize = nullptr;
+    SDL_Cursor* m_CursorCurrent = nullptr;
+
+    SDL_Texture* m_CheckerMap = nullptr;
+    SDL_Texture* m_CheckerPicker = nullptr;
+
+    TextRenderer m_Text;            // UI text
+    TextRenderer m_SmallText;       // numbers drawn on the map
+
+    std::unique_ptr<TileSet> m_TileSet;
+    std::unique_ptr<Map> m_Map;
+    std::unique_ptr<MapView> m_MapView;
+    std::unique_ptr<TilesetView> m_TilePickerView;
+
+    TileClipboard m_Brush[2];       // 0 = left mouse button, 1 = right
+    int m_ActiveBrush = 0;          // the brush last used/picked (shown as the preview)
+    DrawMode m_DrawMode = eDRAW;
+    bool m_CutMode = false;
+
+    UndoManager m_Undo;
+    WaypointState m_Waypoints;
+    std::mt19937 m_Rng{ std::random_device{}() };
+
+    int m_PickerColumns = 20;
+    float m_PickerScale = 2.0f;
+    float m_MapScale = 1.0f;
+    int m_WheelTiles = 1;
+    std::string m_PathCounterLayer = "PathCounter";
+    std::string m_WaypointLayer = "counterTemp";
+
+    // mouse
+    float m_MouseX = 0, m_MouseY = 0;
+    bool m_MouseInWindow = false;
+    Interaction m_Interaction = Interaction::None;
+    Uint8 m_InteractionButton = 0;
+    int m_InteractionSide = 0;
+    SDL_Point m_LastCell = { 0, 0 };
+    SDL_Point m_CutStart = { 0, 0 };
+
+    // dialogs
+    enum class DialogPurpose { None, NewMap, ResizeMap };
+    InputDialog m_Dialog;
+    DialogPurpose m_DialogPurpose = DialogPurpose::None;
+
+    std::string m_CurrentFile;
+    std::string m_LastTitle;
+
+private:
+    friend class Singleton<Manager>;
+    Manager() = default;
+    ~Manager() = default;
+};

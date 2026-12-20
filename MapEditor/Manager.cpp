@@ -1,0 +1,1008 @@
+#include "Manager.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "EditTools.h"
+#include "MapFile.h"
+#include "WinMenu.h"
+
+namespace {
+    constexpr int kSplitterWidth = 4;
+    constexpr int kMinMapViewWidth = 64;
+    constexpr int kStatusBarHeight = 22;
+    constexpr int kMaxMapCells = 16 * 1024 * 1024;
+
+    bool pathExists(const std::string& path) {
+        SDL_PathInfo info;
+        return SDL_GetPathInfo(path.c_str(), &info);
+    }
+
+    std::string fileNameOnly(const std::string& path) {
+        const size_t slash = path.find_last_of("/\\");
+        return slash == std::string::npos ? path : path.substr(slash + 1);
+    }
+
+    int drawModeCommand(int mode) {
+        switch (mode) {
+        case Manager::eFLOOD_FILL:         return CMD_EDIT_FILL;
+        case Manager::eFLOOD_FILL_SHUFFLE: return CMD_EDIT_FILL_RANDOM;
+        case Manager::eDRAW_SHUFFLE:       return CMD_EDIT_DRAW_RANDOM;
+        default:                           return CMD_EDIT_DRAW;
+        }
+    }
+
+    void SDLCALL fileDialogCallback(void* userdata, const char* const* filelist, int /*filter*/) {
+        // May run on another thread: just hand the result to the main thread as an event.
+        Manager& man = Singleton<Manager>::GetInstanceByRef();
+        SDL_Event e;
+        SDL_zero(e);
+        e.type = man.m_FileEvent;
+        e.user.code = (Sint32)(intptr_t)userdata;
+        e.user.data1 = (filelist && filelist[0]) ? SDL_strdup(filelist[0]) : nullptr;
+        SDL_PushEvent(&e);
+    }
+}
+
+// ---------------------------------------------------------------------------------
+// start up / shut down
+// ---------------------------------------------------------------------------------
+
+std::string Manager::resolvePath(const std::string& name) const {
+    if (name.empty() || pathExists(name)) {
+        return name;
+    }
+    // Fall back to the file name next to the program, then the working directory.
+    const std::string file = fileNameOnly(name);
+    if (const char* base = SDL_GetBasePath()) {
+        const std::string candidate = std::string(base) + file;
+        if (pathExists(candidate)) return candidate;
+    }
+    if (pathExists(file)) return file;
+    return name;
+}
+
+SDL_Texture* Manager::createChecker(int pattern) {
+    SDL_Surface* surface = SDL_CreateSurface(pattern * 2, pattern * 2, SDL_PIXELFORMAT_RGBA32);
+    if (!surface) return nullptr;
+    const Uint32 dark = SDL_MapSurfaceRGBA(surface, 0x66, 0x66, 0x66, 0xff);
+    const Uint32 light = SDL_MapSurfaceRGBA(surface, 0x99, 0x99, 0x99, 0xff);
+    for (int y = 0; y < 2; ++y) {
+        for (int x = 0; x < 2; ++x) {
+            const SDL_Rect r = { x * pattern, y * pattern, pattern, pattern };
+            SDL_FillSurfaceRect(surface, &r, ((x ^ y) & 1) ? light : dark);
+        }
+    }
+    SDL_Texture* texture = SDL_CreateTextureFromSurface(m_Renderer, surface);
+    SDL_DestroySurface(surface);
+    if (texture) SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+    return texture;
+}
+
+bool Manager::createCheckerTextures() {
+    m_CheckerMap = createChecker(8);
+    m_CheckerPicker = createChecker(16);
+    return m_CheckerMap && m_CheckerPicker;
+}
+
+void Manager::createCursors() {
+    m_CursorDefault = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
+    m_CursorCrossHair = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR);
+    m_CursorResize = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_EW_RESIZE);
+
+    // The paint bucket cursor from the old editor.
+    static const Uint8 data[30] = { 0 };
+    static const Uint8 mask[30] = {
+        0x06, 0x00, 0x1B, 0x80, 0x13, 0xC0, 0x27, 0x30, 0x37, 0x18,
+        0x1B, 0x80, 0x2D, 0xCC, 0x76, 0xE6, 0xFA, 0xF6, 0x7C, 0xF6,
+        0x7F, 0xE6, 0x3F, 0xC6, 0x1F, 0x86, 0x0F, 0x06, 0x02, 0x1F };
+    m_CursorFloodFill = SDL_CreateCursor(data, mask, 16, 15, 7, 7);
+    if (!m_CursorFloodFill) m_CursorFloodFill = m_CursorCrossHair;
+}
+
+bool Manager::init(const char* title, int appWidth, int appHeight) {
+
+    SDL_Log("INIT");
+    m_AppTitle = title;
+    m_AppWidth = appWidth;
+    m_AppHeight = appHeight;
+
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        SDL_Log("SDL_Init Error: %s", SDL_GetError());
+        return false;
+    }
+    if (!TTF_Init()) {
+        SDL_Log("TTF_Init Error: %s", SDL_GetError());
+        return false;
+    }
+
+    const Uint32 events = SDL_RegisterEvents(2);
+    if (events == 0) {
+        SDL_Log("SDL_RegisterEvents failed");
+        return false;
+    }
+    m_CommandEvent = events;
+    m_FileEvent = events + 1;
+
+    // ---- configuration (optional) ----
+    if (!m_Config.load(resolvePath(m_ConfigPath))) {
+        SDL_Log("No configuration file found (%s), using defaults", m_ConfigPath.c_str());
+    }
+    m_PickerScale = std::max(1, m_Config.getInt("PickerScale", 2)) * 1.0f;
+    m_MapScale = std::max(1, m_Config.getInt("MapScale", 1)) * 1.0f;
+    m_WheelTiles = std::max(1, m_Config.getInt("WheelScrollTiles", 1));
+    m_PathCounterLayer = m_Config.getString("PathCounterLayer", m_PathCounterLayer);
+    m_WaypointLayer = m_Config.getString("WayPointLayer", m_WaypointLayer);
+
+    // ---- window ----
+    if (!SDL_CreateWindowAndRenderer(title, appWidth, appHeight, SDL_WINDOW_RESIZABLE, &m_Window, &m_Renderer)) {
+        SDL_Log("Couldn't create window/renderer: %s", SDL_GetError());
+        return false;
+    }
+    SDL_SetRenderDrawBlendMode(m_Renderer, SDL_BLENDMODE_BLEND);
+    m_VSync = SDL_SetRenderVSync(m_Renderer, 1);
+
+    createCursors();
+    if (!createCheckerTextures()) {
+        SDL_Log("Couldn't create background textures: %s", SDL_GetError());
+        return false;
+    }
+
+    // ---- fonts ----
+    const std::string fontPath = resolvePath(m_Config.getString("Font", "GOTHIC.TTF"));
+    if (!m_Text.init(m_Renderer, fontPath, (float)m_Config.getInt("UIFontSize", 16)) ||
+        !m_SmallText.init(m_Renderer, fontPath, (float)m_Config.getInt("FontSize", 11))) {
+        showMessage("Map Editor", "Could not load the font '" + fontPath + "'.", true);
+        return false;
+    }
+
+    // ---- tiles: TileImages followed by the optional BaseImages ----
+    const int tileW = std::max(1, m_Config.getInt("TileWidth", 16));
+    const int tileH = std::max(1, m_Config.getInt("TileHeight", 16));
+    m_TileSet = std::make_unique<TileSet>(tileW, tileH);
+
+    const std::string tileImages = m_Config.getString("TileImages", "blocks99-fs8.png");
+    if (!m_TileSet->addImage(m_Renderer, resolvePath(tileImages))) {
+        showMessage("Map Editor", "Could not load the tile image:\n" + tileImages + "\n\n" + SDL_GetError() +
+                    "\n\nSet TileImages in Configuration.xml.", true);
+        return false;
+    }
+    const std::string baseImages = m_Config.getString("BaseImages", "");
+    if (!baseImages.empty() && !m_TileSet->addImage(m_Renderer, resolvePath(baseImages))) {
+        SDL_Log("Base images '%s' could not be loaded, carrying on without them", baseImages.c_str());
+    }
+
+    // Every id past the last real tile is a waypoint.
+    m_Waypoints.baseValue = m_TileSet->getTileCount();
+    m_Waypoints.counter = m_Waypoints.baseValue;
+
+    // ---- map ----
+    const int mapW = std::clamp(m_Config.getInt("MapWidth", 128), 1, InputDialog::kMaxValue);
+    const int mapH = std::clamp(m_Config.getInt("MapHeight", 128), 1, InputDialog::kMaxValue);
+    m_Map = std::make_unique<Map>();
+    m_Map->setListener(&m_Undo);
+    std::string firstName = m_Config.getLayerName(0);
+    m_Map->addLayer(firstName.empty() ? "Layer1" : firstName, m_TileSet.get(), mapW, mapH);
+
+    // ---- views ----
+    m_PickerColumns = m_TileSet->m_TileCols;
+    m_TilePickerView = std::make_unique<TilesetView>(m_TileSet.get(), 0, 0, 100, 100, false, m_PickerScale);
+    m_MapView = std::make_unique<MapView>(m_Map.get(), 0, 0, 100, 100, false, m_MapScale);
+    m_MapView->m_PathCounterLayer = m_PathCounterLayer;
+    m_MapView->m_Waypoints = &m_Waypoints;
+
+    WinMenu::create(m_Window, m_CommandEvent);
+    SDL_SetWindowSize(m_Window, appWidth, appHeight);     // the menu bar took some of the client area
+    layout();
+
+    syncMenu();
+    updateTitle();
+    return true;
+}
+
+void Manager::shutdown() {
+    // Everything that owns SDL objects has to go before SDL is shut down.
+    m_Dialog.close();
+    m_MapView.reset();
+    m_TilePickerView.reset();
+    m_Map.reset();
+    m_TileSet.reset();
+    m_Text.shutdown();
+    m_SmallText.shutdown();
+
+    if (m_CheckerMap) { SDL_DestroyTexture(m_CheckerMap); m_CheckerMap = nullptr; }
+    if (m_CheckerPicker) { SDL_DestroyTexture(m_CheckerPicker); m_CheckerPicker = nullptr; }
+    if (m_Renderer) { SDL_DestroyRenderer(m_Renderer); m_Renderer = nullptr; }
+    if (m_Window) { SDL_DestroyWindow(m_Window); m_Window = nullptr; }
+
+    if (m_CursorFloodFill && m_CursorFloodFill != m_CursorCrossHair) SDL_DestroyCursor(m_CursorFloodFill);
+    if (m_CursorDefault) SDL_DestroyCursor(m_CursorDefault);
+    if (m_CursorCrossHair) SDL_DestroyCursor(m_CursorCrossHair);
+    if (m_CursorResize) SDL_DestroyCursor(m_CursorResize);
+    m_CursorDefault = m_CursorCrossHair = m_CursorFloodFill = m_CursorResize = m_CursorCurrent = nullptr;
+
+    if (TTF_WasInit()) TTF_Quit();
+    SDL_Quit();
+}
+
+// The picker sits on the right, then the splitter, then the map fills the rest.
+void Manager::layout() {
+    SDL_GetWindowSize(m_Window, &m_AppWidth, &m_AppHeight);
+
+    const float tilePx = m_TileSet->m_TilePixelWidth * m_PickerScale;
+    const int maxCols = std::max(1, (int)((m_AppWidth - kMinMapViewWidth - kSplitterWidth) / tilePx));
+    m_PickerColumns = std::clamp(m_PickerColumns, 1, maxCols);
+    const float pickerW = m_PickerColumns * tilePx;
+
+    m_TilePickerView->m_Frame->area = { m_AppWidth - pickerW, 0, pickerW, (float)m_AppHeight };
+    m_MapView->m_Frame->area = { 0, 0, m_AppWidth - pickerW - kSplitterWidth, (float)m_AppHeight };
+
+    m_TilePickerView->relayout();
+    m_MapView->clampScroll();
+}
+
+SDL_FRect Manager::splitterRect() const {
+    const SDL_FRect& map = m_MapView->m_Frame->area;
+    return { map.x + map.w, 0, (float)kSplitterWidth, (float)m_AppHeight };
+}
+
+bool Manager::mouseInMap() const {
+    return m_MouseInWindow && m_MapView->m_Frame->contains(m_MouseX, m_MouseY);
+}
+
+bool Manager::mouseInPicker() const {
+    return m_MouseInWindow && m_TilePickerView->m_Frame->contains(m_MouseX, m_MouseY);
+}
+
+void Manager::setPickerColumnsFromMouse(float mouseX) {
+    const float tilePx = m_TileSet->m_TilePixelWidth * m_PickerScale;
+    m_PickerColumns = std::max(1, (int)((m_AppWidth - mouseX) / tilePx));
+    layout();
+}
+
+// ---------------------------------------------------------------------------------
+// events
+// ---------------------------------------------------------------------------------
+
+SDL_AppResult Manager::handleEvent(SDL_Event* e) {
+
+    if (e->type == SDL_EVENT_QUIT) {
+        return SDL_APP_SUCCESS;
+    }
+
+    // custom events first (menu commands, file dialog results)
+    if (e->type == m_CommandEvent) {
+        executeCommand(e->user.code);
+        return m_ShutDown ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
+    }
+    if (e->type == m_FileEvent) {
+        onFileDialogResult(*e);
+        return SDL_APP_CONTINUE;
+    }
+
+    switch (e->type) {
+    case SDL_EVENT_WINDOW_RESIZED:
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        layout();
+        return SDL_APP_CONTINUE;
+    case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+        m_MouseInWindow = false;
+        return SDL_APP_CONTINUE;
+    case SDL_EVENT_WINDOW_MOUSE_ENTER:
+        m_MouseInWindow = true;
+        return SDL_APP_CONTINUE;
+    }
+
+    // While a dialog is open it gets everything else.
+    if (m_Dialog.isOpen()) {
+        const InputDialog::Result result = m_Dialog.handleEvent(*e);
+        if (result == InputDialog::Result::Ok) {
+            onDialogOk();
+        }
+        else if (result == InputDialog::Result::Cancel) {
+            m_Dialog.close();
+            m_DialogPurpose = DialogPurpose::None;
+        }
+        return SDL_APP_CONTINUE;
+    }
+
+    switch (e->type) {
+    case SDL_EVENT_KEY_DOWN:            onKeyDown(*e); break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:   onMouseDown(*e); break;
+    case SDL_EVENT_MOUSE_MOTION:        onMouseMotion(*e); break;
+    case SDL_EVENT_MOUSE_BUTTON_UP:     onMouseUp(*e); break;
+    case SDL_EVENT_MOUSE_WHEEL:         onMouseWheel(*e); break;
+    }
+    return m_ShutDown ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
+}
+
+void Manager::onKeyDown(const SDL_Event& e) {
+    const SDL_Keycode key = e.key.key;
+    const bool ctrl = (e.key.mod & SDL_KMOD_CTRL) != 0;
+    const bool repeat = e.key.repeat;
+
+    if (ctrl) {
+        if (repeat) return;
+        switch (key) {
+        case SDLK_N: executeCommand(CMD_FILE_NEW); break;
+        case SDLK_O: executeCommand(CMD_FILE_OPEN); break;
+        case SDLK_S: executeCommand(CMD_FILE_SAVE); break;
+        case SDLK_Z: executeCommand(CMD_EDIT_UNDO); break;
+        }
+        return;
+    }
+
+    switch (key) {
+    // arrows scroll whichever view the mouse is over (key repeat gives the continuous scroll)
+    case SDLK_UP:    scrollHoveredView(0, -1); return;
+    case SDLK_DOWN:  scrollHoveredView(0, 1); return;
+    case SDLK_LEFT:  scrollHoveredView(-1, 0); return;
+    case SDLK_RIGHT: scrollHoveredView(1, 0); return;
+    }
+
+    if (repeat) return;
+
+    switch (key) {
+    case SDLK_ESCAPE:
+        if (m_CutMode) {
+            m_CutMode = false;
+            m_MapView->m_HasHighlight = false;
+            m_Interaction = Interaction::None;
+            updateCursor();
+        }
+        break;
+    case SDLK_SPACE: {
+        if (MapDataLayer* layer = m_Map->current()) {
+            layer->visible = !layer->visible;
+            updateTitle();
+        }
+        break;
+    }
+    case SDLK_P: executeCommand(CMD_BRUSH_PICK); break;
+    case SDLK_U: executeCommand(CMD_EDIT_UNDO); break;
+    case SDLK_N:
+        // step the left brush on to the next tile id(s) - handy for browsing the tile set
+        if (!m_Brush[0].empty()) {
+            m_Brush[0].increment(1);
+            m_TilePickerView->clearSelection(false);
+        }
+        break;
+    case SDLK_W: waypointCommand(0); break;
+    case SDLK_E: waypointCommand(1); break;
+    case SDLK_T: fillPathCounter(); break;
+    case SDLK_F1: executeCommand(CMD_HELP_ABOUT); break;
+    case SDLK_F11:
+        SDL_SetWindowFullscreen(m_Window, !(SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN));
+        break;
+    default:
+        if (key >= SDLK_1 && key <= SDLK_9) {
+            selectLayer((int)(key - SDLK_1));
+        }
+        break;
+    }
+}
+
+void Manager::onMouseDown(const SDL_Event& e) {
+    m_MouseX = e.button.x;
+    m_MouseY = e.button.y;
+    m_MouseInWindow = true;
+
+    const Uint8 button = e.button.button;
+    if ((button != SDL_BUTTON_LEFT && button != SDL_BUTTON_RIGHT) || m_Interaction != Interaction::None) {
+        return;
+    }
+    const int side = (button == SDL_BUTTON_RIGHT) ? 1 : 0;
+    m_InteractionButton = button;
+    m_InteractionSide = side;
+
+    // drag the splitter to change how wide the tile picker is
+    const SDL_FRect split = splitterRect();
+    if (button == SDL_BUTTON_LEFT && m_MouseX >= split.x && m_MouseX < split.x + split.w) {
+        m_Interaction = Interaction::Splitter;
+        updateCursor();
+        return;
+    }
+
+    // tile picker: drag out a rectangle of tiles, it becomes the left or right brush
+    if (mouseInPicker()) {
+        m_Interaction = Interaction::Picker;
+        m_ActiveBrush = side;
+        m_TilePickerView->beginMarkingArea((int)m_MouseX, (int)m_MouseY);
+        m_TilePickerView->updateMarkingArea((int)m_MouseX, (int)m_MouseY, &m_Brush[side], side == 1);
+        updateTitle();
+        return;
+    }
+
+    if (mouseInMap()) {
+        const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
+
+        if (m_CutMode) {
+            // "Pick Brush": drag over the current layer to turn that area into a brush
+            m_Interaction = Interaction::Cut;
+            m_CutStart = {
+                std::clamp(cell.x, 0, m_Map->current()->getWidth() - 1),
+                std::clamp(cell.y, 0, m_Map->current()->getHeight() - 1) };
+            updateCutHighlight(cell);
+            return;
+        }
+
+        m_ActiveBrush = side;
+        if (m_Brush[side].empty()) {
+            return;
+        }
+
+        MapDataLayer* layer = m_Map->current();
+        m_Undo.beginStroke(layer);
+        applyBrushAt(cell.x, cell.y);
+
+        if (m_DrawMode == eFLOOD_FILL || m_DrawMode == eFLOOD_FILL_SHUFFLE) {
+            m_Undo.endStroke();             // fills happen once per click
+            if (m_DrawMode == eFLOOD_FILL_SHUFFLE) {
+                setDrawMode(eDRAW);         // random fill is one shot, like the old editor
+            }
+            return;
+        }
+        m_Interaction = Interaction::Draw;
+        m_LastCell = cell;
+        updateTitle();
+    }
+}
+
+void Manager::onMouseMotion(const SDL_Event& e) {
+    m_MouseX = e.motion.x;
+    m_MouseY = e.motion.y;
+    m_MouseInWindow = true;
+
+    switch (m_Interaction) {
+    case Interaction::Splitter:
+        setPickerColumnsFromMouse(m_MouseX);
+        break;
+    case Interaction::Picker:
+        m_TilePickerView->updateMarkingArea((int)m_MouseX, (int)m_MouseY, &m_Brush[m_InteractionSide], m_InteractionSide == 1);
+        break;
+    case Interaction::Cut:
+        updateCutHighlight(m_MapView->screenToCell(m_MouseX, m_MouseY));
+        break;
+    case Interaction::Draw: {
+        const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
+        if (cell.x != m_LastCell.x || cell.y != m_LastCell.y) {
+            // stamp every cell in between so fast mouse movement leaves no gaps
+            EditTools::forEachCellOnLine(m_LastCell.x, m_LastCell.y, cell.x, cell.y,
+                [this](int x, int y) { applyBrushAt(x, y); });
+            m_LastCell = cell;
+        }
+        break;
+    }
+    default:
+        break;
+    }
+    updateCursor();
+}
+
+void Manager::onMouseUp(const SDL_Event& e) {
+    m_MouseX = e.button.x;
+    m_MouseY = e.button.y;
+    if (e.button.button != m_InteractionButton || m_Interaction == Interaction::None) {
+        return;
+    }
+
+    switch (m_Interaction) {
+    case Interaction::Picker:
+        m_TilePickerView->updateMarkingArea((int)m_MouseX, (int)m_MouseY, &m_Brush[m_InteractionSide], m_InteractionSide == 1);
+        updateTitle();
+        break;
+    case Interaction::Cut:
+        finishCut();
+        break;
+    case Interaction::Draw:
+        m_Undo.endStroke();
+        break;
+    default:
+        break;
+    }
+    m_Interaction = Interaction::None;
+    updateCursor();
+}
+
+void Manager::onMouseWheel(const SDL_Event& e) {
+    const int notches = (int)std::lround(e.wheel.y);
+    if (notches == 0) return;
+    const bool shift = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
+    const int amount = -notches * m_WheelTiles;       // wheel up = scroll towards the top/left
+    if (shift) scrollHoveredView(amount, 0);
+    else       scrollHoveredView(0, amount);
+}
+
+void Manager::scrollHoveredView(int dx, int dy) {
+    if (mouseInPicker()) {
+        m_TilePickerView->scroll(dy);
+    }
+    else if (mouseInMap()) {
+        m_MapView->scroll(dx, dy);
+    }
+}
+
+void Manager::updateCutHighlight(SDL_Point cell) {
+    MapDataLayer* layer = m_Map->current();
+    cell.x = std::clamp(cell.x, 0, layer->getWidth() - 1);
+    cell.y = std::clamp(cell.y, 0, layer->getHeight() - 1);
+    const int x0 = std::min(m_CutStart.x, cell.x);
+    const int y0 = std::min(m_CutStart.y, cell.y);
+    m_MapView->m_Highlight = { x0, y0, std::abs(cell.x - m_CutStart.x) + 1, std::abs(cell.y - m_CutStart.y) + 1 };
+    m_MapView->m_HasHighlight = true;
+}
+
+void Manager::finishCut() {
+    const SDL_Rect r = m_MapView->m_Highlight;
+    if (m_MapView->m_HasHighlight && r.w > 0 && r.h > 0) {
+        m_Brush[m_InteractionSide].copyFromMapLayer(*m_Map->current(), r.x, r.y, r.w, r.h);
+        m_TilePickerView->clearSelection(m_InteractionSide == 1);
+        m_ActiveBrush = m_InteractionSide;
+    }
+    m_MapView->m_HasHighlight = false;
+    m_CutMode = false;
+    updateTitle();
+}
+
+void Manager::applyBrushAt(int cx, int cy) {
+    TileClipboard& brush = activeBrush();
+    MapDataLayer* layer = m_Map->current();
+    if (brush.empty() || !layer) return;
+
+    switch (m_DrawMode) {
+    case eDRAW:
+        brush.pasteCentered(*layer, cx, cy);
+        break;
+    case eDRAW_SHUFFLE:
+        brush.shuffle(m_Rng);
+        brush.pasteCentered(*layer, cx, cy);
+        break;
+    case eFLOOD_FILL:
+        EditTools::floodFill(*layer, cx, cy, brush, false, m_Rng);
+        break;
+    case eFLOOD_FILL_SHUFFLE:
+        EditTools::floodFill(*layer, cx, cy, brush, true, m_Rng);
+        break;
+    }
+}
+
+// ---------------------------------------------------------------------------------
+// commands
+// ---------------------------------------------------------------------------------
+
+void Manager::executeCommand(int command) {
+
+    if (command == CMD_FILE_EXIT) {
+        m_ShutDown = true;
+        return;
+    }
+    if (m_Dialog.isOpen()) {
+        return;             // modal: ignore menu clicks until the dialog is closed
+    }
+
+    if (command >= CMD_LAYER_SELECT_BASE && command < CMD_LAYER_SELECT_BASE + Map::kMaxLayers) {
+        selectLayer(command - CMD_LAYER_SELECT_BASE);
+        return;
+    }
+
+    switch (command) {
+    case CMD_FILE_NEW: {
+        m_DialogPurpose = DialogPurpose::NewMap;
+        m_Dialog.open(m_Window, "Create a New Map", "Create Map", {
+            { "Width:",  std::to_string(m_Map->getWidth()) },
+            { "Height:", std::to_string(m_Map->getHeight()) } });
+        break;
+    }
+    case CMD_FILE_OPEN:  showOpenDialog(); break;
+    case CMD_FILE_SAVE:  showSaveDialog(); break;
+
+    case CMD_EDIT_UNDO:        undo(); break;
+    case CMD_EDIT_FILL:        setDrawMode(eFLOOD_FILL); break;
+    case CMD_EDIT_FILL_RANDOM: setDrawMode(eFLOOD_FILL_SHUFFLE); break;
+    case CMD_EDIT_DRAW:        setDrawMode(eDRAW); break;
+    case CMD_EDIT_DRAW_RANDOM: setDrawMode(eDRAW_SHUFFLE); break;
+
+    case CMD_BRUSH_PICK:
+        m_CutMode = true;
+        updateCursor();
+        break;
+    case CMD_BRUSH_SHUFFLE_LEFT:
+        m_Brush[0].shuffle(m_Rng);
+        m_ActiveBrush = 0;
+        m_TilePickerView->clearSelection(false);
+        break;
+    case CMD_BRUSH_SHUFFLE_RIGHT:
+        m_Brush[1].shuffle(m_Rng);
+        m_ActiveBrush = 1;
+        m_TilePickerView->clearSelection(true);
+        break;
+
+    case CMD_LAYER_ADD:    addLayer(); break;
+    case CMD_LAYER_REMOVE: removeLayer(); break;
+    case CMD_LAYER_HIDE:
+        m_Map->current()->visible = false;
+        updateTitle();
+        break;
+    case CMD_LAYER_SHOW:
+        m_Map->current()->visible = true;
+        updateTitle();
+        break;
+    case CMD_LAYER_CLEAR:  clearCurrentLayer(); break;
+
+    case CMD_MAP_CLEAR:    clearWholeMap(); break;
+    case CMD_MAP_RESIZE: {
+        m_DialogPurpose = DialogPurpose::ResizeMap;
+        m_Dialog.open(m_Window, "Pick a new Map Size", "Resize Map", {
+            { "Width:",  std::to_string(m_Map->getWidth()) },
+            { "Height:", std::to_string(m_Map->getHeight()) } });
+        break;
+    }
+    case CMD_MAP_FILL_EDGE: fillEdge(); break;
+
+    case CMD_HELP_ABOUT:   showAbout(); break;
+    }
+}
+
+void Manager::onDialogOk() {
+    const int w = m_Dialog.getValue(0);
+    const int h = m_Dialog.getValue(1);
+    if (w < 1 || h < 1 || (long long)w * h > kMaxMapCells) {
+        return;             // keep the dialog open until the numbers make sense
+    }
+    const DialogPurpose purpose = m_DialogPurpose;
+    m_Dialog.close();
+    m_DialogPurpose = DialogPurpose::None;
+
+    if (purpose == DialogPurpose::NewMap) createNewMap(w, h);
+    else if (purpose == DialogPurpose::ResizeMap) resizeMap(w, h);
+}
+
+void Manager::setDrawMode(DrawMode mode) {
+    m_DrawMode = mode;
+    syncMenu();
+    updateCursor();
+}
+
+void Manager::undo() {
+    if (m_Undo.undo()) {
+        recalcWaypointCounter();
+    }
+}
+
+void Manager::selectLayer(int index) {
+    if (index < 0 || index >= m_Map->layerCount()) {
+        return;
+    }
+    m_Undo.endStroke();
+    m_Map->currentLayer = index;
+    syncMenu();
+    updateTitle();
+}
+
+void Manager::addLayer() {
+    if (m_Map->layerCount() >= Map::kMaxLayers) {
+        showMessage("Warning", "No more room for another layer, 9 is the limit", true);
+        return;
+    }
+    // Prefer the next name from the configuration that is not already in use.
+    std::string name;
+    for (int i = 0; i < Map::kMaxLayers && name.empty(); ++i) {
+        const int index = (m_Map->layerCount() + i) % Map::kMaxLayers;
+        const std::string candidate = m_Config.getLayerName(index);
+        if (!candidate.empty() && !m_Map->findLayer(candidate)) {
+            name = candidate;
+        }
+    }
+    if (name.empty()) {
+        name = "Layer" + std::to_string(m_Map->layerCount() + 1);
+    }
+    m_Map->addLayer(name, m_TileSet.get(), m_Map->getWidth(), m_Map->getHeight());
+    m_Map->currentLayer = m_Map->layerCount() - 1;
+    syncMenu();
+    updateTitle();
+}
+
+void Manager::removeLayer() {
+    if (m_Map->currentLayer == 0) {
+        showMessage("Warning", "The first layer can not be removed", true);
+        return;
+    }
+    m_Undo.clear();
+    m_Map->removeLayer(m_Map->currentLayer);
+    recalcWaypointCounter();
+    syncMenu();
+    updateTitle();
+}
+
+// "Layer > Clear" fills with the transparent block (tile 1).
+void Manager::clearCurrentLayer() {
+    MapDataLayer* layer = m_Map->current();
+    {
+        UndoScope scope(m_Undo, layer);
+        layer->fill(1);
+    }
+    recalcWaypointCounter();
+}
+
+// "Map > Clear": the first layer back to tile 0, the others to the transparent block.
+void Manager::clearWholeMap() {
+    for (auto& layer : m_Map->layers) {
+        UndoScope scope(m_Undo, layer.get());
+        layer->fill(layer->m_ClearValue);
+    }
+    recalcWaypointCounter();
+}
+
+void Manager::fillEdge() {
+    const int value = m_Brush[0].empty() ? 0 : std::max(0, m_Brush[0].get(0, 0));
+    MapDataLayer* layer = m_Map->current();
+    UndoScope scope(m_Undo, layer);
+    layer->fillEdge(value);
+}
+
+void Manager::createNewMap(int w, int h) {
+    m_Undo.clear();
+    m_Map->layers.clear();
+    m_Map->currentLayer = 0;
+    std::string name = m_Config.getLayerName(0);
+    m_Map->addLayer(name.empty() ? "Layer1" : name, m_TileSet.get(), w, h);
+    m_Map->name.clear();
+    m_CurrentFile.clear();
+    m_MapView->m_Frame->scrollOffset = { 0, 0 };
+    m_MapView->clampScroll();
+    recalcWaypointCounter();
+    syncMenu();
+    updateTitle();
+}
+
+void Manager::resizeMap(int w, int h) {
+    m_Undo.clear();
+    m_Map->resizeAll(w, h);
+    m_Map->currentLayer = 0;            // the old editor also went back to the first layer
+    m_MapView->clampScroll();
+    syncMenu();
+    updateTitle();
+}
+
+// ---- waypoints ----
+
+void Manager::recalcWaypointCounter() {
+    int highest = -1;
+    for (const auto& layer : m_Map->layers) {
+        highest = std::max(highest, Waypoints::highestId(*layer, m_Waypoints.baseValue));
+    }
+    m_Waypoints.counter = highest >= 0 ? highest + 1 : m_Waypoints.baseValue;
+    m_Waypoints.toMove = 0;
+}
+
+void Manager::waypointCommand(int which) {
+    if (!mouseInMap() || !m_Waypoints.enabled()) {
+        return;
+    }
+    const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
+    MapDataLayer* layer = m_Map->current();
+    UndoScope scope(m_Undo, layer);
+    if (which == 0) Waypoints::place(*layer, cell.x, cell.y, m_Waypoints);
+    else            Waypoints::relocate(*layer, cell.x, cell.y, m_Waypoints);
+}
+
+void Manager::fillPathCounter() {
+    MapDataLayer* source = m_Map->findLayer(m_WaypointLayer);
+    MapDataLayer* target = m_Map->findLayer(m_PathCounterLayer);
+    if (!source || !target) {
+        showMessage("Path counter",
+            "This needs two layers:\n  waypoints in '" + m_WaypointLayer + "'\n  the counter in '" + m_PathCounterLayer + "'", true);
+        return;
+    }
+    UndoScope scope(m_Undo, target);
+    Waypoints::fillPathCounter(*source, *target, m_Waypoints.baseValue);
+}
+
+// ---------------------------------------------------------------------------------
+// files
+// ---------------------------------------------------------------------------------
+
+void Manager::showOpenDialog() {
+    if (m_FileDialogBusy.exchange(true)) return;
+    static const SDL_DialogFileFilter filters[] = { { "Map Data Files", "map" }, { "All files", "*" } };
+    SDL_ShowOpenFileDialog(fileDialogCallback, (void*)(intptr_t)1, m_Window, filters, 2,
+                           m_CurrentFile.empty() ? nullptr : m_CurrentFile.c_str(), false);
+}
+
+void Manager::showSaveDialog() {
+    if (m_FileDialogBusy.exchange(true)) return;
+    static const SDL_DialogFileFilter filters[] = { { "Map Data Files", "map" } };
+    SDL_ShowSaveFileDialog(fileDialogCallback, (void*)(intptr_t)2, m_Window, filters, 1,
+                           m_CurrentFile.empty() ? nullptr : m_CurrentFile.c_str());
+}
+
+void Manager::onFileDialogResult(const SDL_Event& e) {
+    m_FileDialogBusy = false;
+    char* path = (char*)e.user.data1;
+    if (!path) {
+        return;             // cancelled (or the dialog failed)
+    }
+    std::string file = path;
+    SDL_free(path);
+
+    if (e.user.code == 1) {
+        loadFromFile(file);
+    }
+    else if (e.user.code == 2) {
+        if (fileNameOnly(file).find('.') == std::string::npos) {
+            file += ".map";
+        }
+        saveToFile(file);
+    }
+}
+
+bool Manager::saveToFile(const std::string& path) {
+    std::string error;
+    if (!MapFile::save(path, *m_Map, m_MapView->m_Frame->scrollOffset.x, m_MapView->m_Frame->scrollOffset.y, &error)) {
+        showMessage("Save failed", error, true);
+        return false;
+    }
+    m_CurrentFile = path;
+    m_Map->name = fileNameOnly(path);
+    updateTitle();
+    return true;
+}
+
+bool Manager::loadFromFile(const std::string& path) {
+    Map loaded;
+    int sx = 0, sy = 0;
+    std::string error;
+    if (!MapFile::load(path, loaded, m_TileSet.get(), &sx, &sy, &error)) {
+        showMessage("Open failed", error, true);
+        return false;
+    }
+
+    m_Undo.clear();
+    *m_Map = std::move(loaded);
+    m_Map->setListener(&m_Undo);
+    m_Map->currentLayer = 0;
+    m_Map->name = fileNameOnly(path);
+    m_CurrentFile = path;
+    m_MapView->m_Frame->scrollOffset = { sx, sy };
+    m_MapView->clampScroll();
+    recalcWaypointCounter();
+    syncMenu();
+    updateTitle();
+    return true;
+}
+
+// ---------------------------------------------------------------------------------
+// small ui helpers
+// ---------------------------------------------------------------------------------
+
+void Manager::showMessage(const std::string& title, const std::string& text, bool warning) {
+    SDL_Log("%s: %s", title.c_str(), text.c_str());
+    SDL_ShowSimpleMessageBox(warning ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_INFORMATION,
+                             title.c_str(), text.c_str(), m_Window);
+}
+
+void Manager::showAbout() {
+    showMessage("About MapEdit",
+        m_AppTitle + "\n\n"
+        "Built using C++ / SDL3\n"
+        "with the additional libs SDL3_image and SDL3_ttf\n\n"
+        "2013/2026 - Paul Overy  (ported to SDL3)", false);
+}
+
+void Manager::syncMenu() {
+    std::vector<std::string> names;
+    for (const auto& layer : m_Map->layers) names.push_back(layer->name);
+    WinMenu::setLayers(names, m_Map->currentLayer);
+    WinMenu::setDrawMode(drawModeCommand(m_DrawMode));
+}
+
+// "Map Editor v2.00 / brush: 3x2 / layer:'First Layer' / map:128x128 -- file.map"
+void Manager::updateTitle() {
+    if (!m_Window) return;
+    std::string title = m_AppTitle;
+    const TileClipboard& brush = activeBrush();
+    if (!brush.empty()) {
+        title += " / brush: " + std::to_string(brush.width) + "x" + std::to_string(brush.height);
+    }
+    if (const MapDataLayer* layer = m_Map->current()) {
+        title += " / layer:'" + layer->name + "'";
+        if (!layer->visible) title += " (hidden)";
+    }
+    title += " / map:" + std::to_string(m_Map->getWidth()) + "x" + std::to_string(m_Map->getHeight());
+    if (!m_Map->name.empty()) title += " -- " + m_Map->name;
+
+    if (title != m_LastTitle) {
+        SDL_SetWindowTitle(m_Window, title.c_str());
+        m_LastTitle = title;
+    }
+}
+
+void Manager::updateCursor() {
+    SDL_Cursor* wanted = m_CursorDefault;
+    const SDL_FRect split = splitterRect();
+    if (m_Interaction == Interaction::Splitter ||
+        (m_Interaction == Interaction::None && m_MouseInWindow && m_MouseX >= split.x && m_MouseX < split.x + split.w)) {
+        wanted = m_CursorResize;
+    }
+    else if (mouseInMap()) {
+        const bool filling = (m_DrawMode == eFLOOD_FILL || m_DrawMode == eFLOOD_FILL_SHUFFLE) && !m_CutMode;
+        wanted = filling ? m_CursorFloodFill : m_CursorCrossHair;
+    }
+    if (wanted != m_CursorCurrent) {
+        SDL_SetCursor(wanted);
+        m_CursorCurrent = wanted;
+    }
+}
+
+// ---------------------------------------------------------------------------------
+// drawing
+// ---------------------------------------------------------------------------------
+
+void Manager::drawBackground(SDL_Texture* checker, const SDL_FRect& area) {
+    const SDL_Rect clip = { (int)area.x, (int)area.y, (int)area.w, (int)area.h };
+    SDL_SetRenderClipRect(m_Renderer, &clip);
+    SDL_RenderTextureTiled(m_Renderer, checker, nullptr, 1.0f, &area);
+    SDL_SetRenderClipRect(m_Renderer, nullptr);
+}
+
+void Manager::drawStatusBar() {
+    const SDL_FRect& map = m_MapView->m_Frame->area;
+    const SDL_FRect bar = { map.x, map.y + map.h - kStatusBarHeight, map.w, (float)kStatusBarHeight };
+    SDL_SetRenderDrawColor(m_Renderer, 0, 0, 0, 170);
+    SDL_RenderFillRect(m_Renderer, &bar);
+
+    const MapDataLayer* layer = m_Map->current();
+    std::string status = "Layer " + std::to_string(m_Map->currentLayer + 1) + ": " + layer->name;
+    if (mouseInMap()) {
+        const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
+        status += "  |  " + std::to_string(cell.x) + "," + std::to_string(cell.y);
+        if (layer->inBounds(cell.x, cell.y)) {
+            status += "  tile " + std::to_string(layer->get(cell.x, cell.y));
+        }
+    }
+    const TileClipboard& brush = activeBrush();
+    if (!brush.empty()) {
+        status += "  |  brush " + std::string(m_ActiveBrush ? "R " : "L ") +
+                  std::to_string(brush.width) + "x" + std::to_string(brush.height);
+    }
+    static const char* modeNames[] = { "Draw", "Fill", "Draw random", "Fill random" };
+    status += "  |  " + std::string(modeNames[m_DrawMode]);
+    if (m_CutMode) status += "  |  PICK BRUSH: drag over the map";
+    m_Text.draw(status, bar.x + 6, bar.y + 2);
+}
+
+void Manager::run() {
+    if (m_ShutDown || !m_Renderer) {
+        return;
+    }
+
+    SDL_SetRenderDrawColor(m_Renderer, 128, 128, 128, 255);
+    SDL_RenderClear(m_Renderer);
+
+    drawBackground(m_CheckerMap, m_MapView->m_Frame->area);
+    drawBackground(m_CheckerPicker, m_TilePickerView->m_Frame->area);
+
+    m_MapView->render(m_Renderer, m_SmallText);
+
+    // splitter between map and picker
+    const SDL_FRect split = splitterRect();
+    SDL_SetRenderDrawColor(m_Renderer, 188, 188, 188, 255);
+    SDL_RenderFillRect(m_Renderer, &split);
+
+    m_TilePickerView->render(m_Renderer);
+
+    // preview of what a click would stamp
+    const bool previewMode = (m_DrawMode == eDRAW || m_DrawMode == eDRAW_SHUFFLE);
+    if (mouseInMap() && m_Interaction == Interaction::None && !m_CutMode && previewMode && !m_Dialog.isOpen()) {
+        const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
+        m_MapView->renderBrush(m_Renderer, activeBrush(), cell.x, cell.y);
+    }
+
+    drawStatusBar();
+    m_Dialog.render(m_Renderer, m_Text, m_AppWidth, m_AppHeight);
+
+    SDL_RenderPresent(m_Renderer);
+    if (!m_VSync) {
+        SDL_Delay(8);
+    }
+}

@@ -1,0 +1,30 @@
+<?xml version="1.0" standalone="no" ?>
+
+<Data>
+
+  <!-- Paths: if the file is not found at this exact path the editor also looks for
+       the same file name next to the program and in the working directory. -->
+  <string  Name="TileImages"           Value = "e:\blocks99-fs8.png" />
+  <string  Name="BaseImages"           Value = "e:\base_icons-fs8.png" />
+
+  <integer Name="MapWidth"   Value = "128" />
+  <integer Name="MapHeight"  Value = "128" />
+
+  <string  Name="Layer1"           Value = "First Layer" />
+  <string  Name="Layer2"           Value = "Second Layer" />
+  <string  Name="Layer3"           Value = "Tyre Marks" />
+  <string  Name="Layer4"           Value = "Top Layer" />
+  <string  Name="Layer5"           Value = "Arrow Layer" />
+  <string  Name="Layer6"           Value = "Start Layer" />
+  <string  Name="Layer7"           Value = "PathCounter" />
+  <string  Name="Layer8"           Value = "counterTemp" />
+  <string  Name="Layer9"           Value = "SPARE3" />
+
+  <!-- New in the SDL3 version (all optional) -->
+  <integer Name="PickerScale"      Value = "2" />
+  <integer Name="MapScale"         Value = "1" />
+  <integer Name="WheelScrollTiles" Value = "1" />
+  <string  Name="PathCounterLayer" Value = "PathCounter" />
+  <string  Name="WayPointLayer"    Value = "counterTemp" />
+
+</Data>
