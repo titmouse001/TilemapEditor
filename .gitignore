@@ -2,3 +2,4 @@
 /MapEditor/MapEditor
 *.user
 *.pdb
+/MapEditor/x64
