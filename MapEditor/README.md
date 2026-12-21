@@ -19,13 +19,13 @@ Needs C++20.
 | 1-9 | choose layer | Space | hide / show current layer |
 | P | Pick Brush (drag over the map, Esc cancels) | U / Ctrl+Z | undo |
 | N | step left brush to next tile ids | W / E / T | waypoint place / relocate / build path counter |
-| Ctrl+N / O / S | new / open / save | F1 About | F11 fullscreen |
+| Ctrl+N / O / S | new / open / save | F1 Help window | F11 fullscreen |
 | + / - , Ctrl+Wheel | zoom the map in / out (around the mouse) | Ctrl+0 | reset zoom to the configured default |
 | L | Line tool (joined) | M | toggle "Brush As Pattern" |
 | K | lock / unlock the current layer | | |
 | Drag the grey splitter | re-flows the tile picker |
 
-Menus are identical to the old editor (File, Edit, Brush, Layer, Map, Help).
+Menus follow the old editor (File, Edit, Brush, Layer, Map) plus View and Help.
 
 ## New tools
 **Zoom** (View menu): 25% to 800%. *Reset Zoom* returns to `MapScale` / `MapScalePercent` from Configuration.xml.
@@ -38,6 +38,13 @@ nothing is drawn until you release (Esc cancels). One undo removes the whole lin
 **Brush As Pattern** (Edit menu, a toggle): the brush becomes a repeating tile mask laid over the map (aligned to the
 map grid, like the pattern fill). Draw, Draw Random and Line then paint single cells, taking the tile the mask has at that
 spot, so strokes always line up. Draw Random picks a random tile from the brush instead.
+
+## Help window
+*Help > Help* (or F1) opens a second window with a scrolling, word-wrapped help text. It is a child of the editor window,
+so it stays on top of it, and it takes the focus when it opens. Scroll with the wheel, arrows, PgUp/PgDn, Home/End or the
+scroll bar; close it with Esc, F1 or its close button (the editor gets the focus back). Mouse and keyboard events in the
+help window never reach the editor. The text lives in `HelpText.h` - edit it there (headings, paragraphs and bullets).
+*Help > About MapEdit* is the old About box.
 
 ## Layers: locking, clearing, New Map
 **Lock** (Layer menu, or `K`): a locked layer refuses every edit - draw, fill, line, waypoints (W/E/T), fill edge and

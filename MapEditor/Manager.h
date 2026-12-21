@@ -13,6 +13,7 @@
 #include "Singleton.h"
 #include "Commands.h"
 #include "Config.h"
+#include "HelpWindow.h"
 #include "InputDialog.h"
 #include "Map.h"
 #include "MapView.h"
@@ -58,6 +59,7 @@ public:
     bool getBrushAsMask() const { return m_BrushAsMask; }
     float getZoom() const { return m_MapView->getScale(); }
     SDL_Renderer* getRenderer() { return m_Renderer; }
+    HelpWindow& getHelpWindow() { return m_Help; }
     Uint32 m_CommandEvent = 0;                    // custom SDL event types
     Uint32 m_FileEvent = 0;
     Uint32 m_MenuEvent = 0;                       // user.code 1 = a menu opened, 0 = it closed
@@ -152,6 +154,10 @@ private:
 
     SDL_Texture* m_CheckerMap = nullptr;
     SDL_Texture* m_CheckerPicker = nullptr;
+
+    HelpWindow m_Help;              // the second window with the help text
+    std::string m_FontPath;
+    float m_UIFontSize = 16.0f;
 
     TextRenderer m_Text;            // UI text
     TextRenderer m_SmallText;       // numbers drawn on the map

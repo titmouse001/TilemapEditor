@@ -162,7 +162,9 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
 
     // ---- fonts ----
     const std::string fontPath = resolvePath(m_Config.getString("Font", "GOTHIC.TTF"));
-    if (!m_Text.init(m_Renderer, fontPath, (float)m_Config.getInt("UIFontSize", 16)) ||
+    m_FontPath = fontPath;
+    m_UIFontSize = (float)m_Config.getInt("UIFontSize", 16);
+    if (!m_Text.init(m_Renderer, fontPath, m_UIFontSize) ||
         !m_SmallText.init(m_Renderer, fontPath, (float)m_Config.getInt("FontSize", 11))) {
         showMessage("Map Editor", "Could not load the font '" + fontPath + "'.", true);
         return false;
@@ -214,6 +216,7 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
 
 void Manager::shutdown() {
     // Everything that owns SDL objects has to go before SDL is shut down.
+    m_Help.close();
     m_Dialog.close();
     m_MapView.reset();
     m_TilePickerView.reset();
@@ -292,6 +295,16 @@ SDL_AppResult Manager::handleEvent(SDL_Event* e) {
     if (e->type == m_FileEvent) {
         onFileDialogResult(*e);
         return SDL_APP_CONTINUE;
+    }
+
+    // The help window is a second window: its events are its own and must never reach the editor.
+    // Closing the editor window quits even while the help window is still open.
+    if (m_Help.isOpen() && HelpWindow::eventWindowID(*e) == m_Help.getWindowID()) {
+        m_Help.handleEvent(*e);
+        return SDL_APP_CONTINUE;
+    }
+    if (e->type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && e->window.windowID == SDL_GetWindowID(m_Window)) {
+        return SDL_APP_SUCCESS;
     }
 
     // A menu opened or closed (Windows).  Never let a menu click count as a paint click:
@@ -414,7 +427,7 @@ void Manager::onKeyDown(const SDL_Event& e) {
     case SDLK_W: waypointCommand(0); break;
     case SDLK_E: waypointCommand(1); break;
     case SDLK_T: fillPathCounter(); break;
-    case SDLK_F1: executeCommand(CMD_HELP_ABOUT); break;
+    case SDLK_F1: executeCommand(CMD_HELP_HELP); break;
     case SDLK_F11:
         SDL_SetWindowFullscreen(m_Window, !(SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN));
         break;
@@ -818,6 +831,9 @@ void Manager::executeCommand(int command) {
     }
     case CMD_MAP_FILL_EDGE: fillEdge(); break;
 
+    case CMD_HELP_HELP:
+        m_Help.open(m_Window, m_FontPath, m_UIFontSize);
+        break;
     case CMD_HELP_ABOUT:   showAbout(); break;
     }
 }
@@ -1301,6 +1317,7 @@ void Manager::run() {
     m_Dialog.render(m_Renderer, m_Text, m_AppWidth, m_AppHeight);
 
     SDL_RenderPresent(m_Renderer);
+    m_Help.render();
     if (!m_VSync) {
         SDL_Delay(8);
     }

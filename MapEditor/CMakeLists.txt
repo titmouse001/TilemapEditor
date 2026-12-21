@@ -9,7 +9,7 @@ find_package(SDL3_image CONFIG REQUIRED)
 find_package(SDL3_ttf CONFIG REQUIRED)
 
 set(MAPEDIT_SOURCES
-    main.cpp Manager.cpp Config.cpp MapFile.cpp InputDialog.cpp Waypoints.cpp WinMenu.cpp)
+    main.cpp Manager.cpp Config.cpp MapFile.cpp InputDialog.cpp HelpWindow.cpp Waypoints.cpp WinMenu.cpp)
 
 add_executable(MapEditor WIN32 ${MAPEDIT_SOURCES})
 target_link_libraries(MapEditor PRIVATE SDL3_image::SDL3_image SDL3_ttf::SDL3_ttf SDL3::SDL3)

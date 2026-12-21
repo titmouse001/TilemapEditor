@@ -159,6 +159,7 @@ xcopy /Y /D ".\Libs\SDL3\Release\*.dll" "$(OutDir)"
   <ItemGroup>
     <ClInclude Include="Commands.h" />
     <ClInclude Include="DataTypes.h" />
+    <ClInclude Include="HelpText.h" />
     <ClInclude Include="Manager.h" />
     <ClInclude Include="Map.h" />
     <ClInclude Include="MapDataLayer.h" />
@@ -176,6 +177,7 @@ xcopy /Y /D ".\Libs\SDL3\Release\*.dll" "$(OutDir)"
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Config.cpp" />
+    <ClCompile Include="HelpWindow.cpp" />
     <ClCompile Include="InputDialog.cpp" />
     <ClCompile Include="MapFile.cpp" />
     <ClCompile Include="ViewFrame.h" />

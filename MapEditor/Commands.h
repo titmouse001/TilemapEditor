@@ -36,6 +36,7 @@ enum EditorCommand {
     CMD_MAP_FILL_EDGE,
 
     CMD_HELP_ABOUT = 150,
+    CMD_HELP_HELP,              // help window
 
     CMD_VIEW_ZOOM_IN = 160,
     CMD_VIEW_ZOOM_OUT,

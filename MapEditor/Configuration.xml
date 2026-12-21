@@ -20,7 +20,7 @@
   <string  Name="Layer8"           Value = "counterTemp" />
   <string  Name="Layer9"           Value = "SPARE3" />
 
-  <!-- optional section -->
+  <!-- New in the SDL3 version (all optional) -->
   <integer Name="PickerScale"      Value = "2" />
   <integer Name="MapScale"         Value = "1" />
   <!-- <integer Name="MapScalePercent" Value = "150" /> optional, overrides MapScale (25..800) -->
@@ -28,7 +28,9 @@
   <string  Name="PathCounterLayer" Value = "PathCounter" />
   <string  Name="WayPointLayer"    Value = "counterTemp" />
 
-  <!-- Layer locking, Value = 1 locks the layer  -->
+  <!-- Layer locking.  A locked layer refuses every edit (draw, fill, line, waypoints, clear ...).
+       LayerNLocked = 1 locks the layer that LayerN names whenever it is created or a map is opened.
+       Locks are not stored in .map files.  K toggles the lock of the current layer in the editor. -->
   <integer Name="Layer1Locked"     Value = "0" />
   <integer Name="Layer2Locked"     Value = "0" />
   <integer Name="Layer3Locked"     Value = "0" />
@@ -39,7 +41,7 @@
   <integer Name="Layer8Locked"     Value = "0" />
   <integer Name="Layer9Locked"     Value = "0" />
 
-  <!-- Starting state of "Add the configured layers"  (remembers this after) -->
+  <!-- Starting state of the "Add the configured layers" tick in the New Map dialog (it then remembers your choice). -->
   <integer Name="NewMapAddLayers"  Value = "0" />
 
 </Data>

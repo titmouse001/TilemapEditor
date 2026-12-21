@@ -123,7 +123,8 @@ namespace WinMenu {
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)view, L"View");
 
         HMENU help = CreatePopupMenu();
-        add(help, CMD_HELP_ABOUT, L"About MapEdit\tF1");
+        add(help, CMD_HELP_HELP, L"Help\tF1");
+        add(help, CMD_HELP_ABOUT, L"About MapEdit");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)help, L"Help");
 
         SetMenu(g_Hwnd, bar);

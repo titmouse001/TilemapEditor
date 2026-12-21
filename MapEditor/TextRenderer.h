@@ -71,6 +71,13 @@ public:
 
     int lineHeight() const { return m_Font ? TTF_GetFontHeight(m_Font) : 0; }
 
+    // Width of a string without putting it in the cache (used while wrapping long texts).
+    int measureString(const std::string& s) const {
+        int w = 0, h = 0;
+        if (m_Font) TTF_GetStringSize(m_Font, s.c_str(), 0, &w, &h);
+        return w;
+    }
+
 private:
 
     TTF_Text* getText(const std::string& s) {
