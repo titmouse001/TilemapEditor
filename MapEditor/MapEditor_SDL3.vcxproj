@@ -184,6 +184,9 @@ xcopy /Y /D ".\Libs\SDL3\Release\*.dll" "$(OutDir)"
     <ClCompile Include="Waypoints.cpp" />
     <ClCompile Include="WinMenu.cpp" />
   </ItemGroup>
+  <ItemGroup>
+    <Xml Include="Configuration.xml" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

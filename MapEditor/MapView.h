@@ -183,7 +183,10 @@ private:
         for (int y = y0; y < y1; ++y) {
             for (int x = x0; x < x1; ++x) {
                 const int id = layer.get(x, y);
-                if (id < 0) continue;
+                
+                // Skip empty and 1=transparent cells.
+                if (id < 0 || id == 1) continue;
+
                 const SDL_FRect dst = cellToScreen(x, y);
                 if (base > 0 && id >= base) {
                     waypoints[id - base] = dst;
