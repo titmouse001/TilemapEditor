@@ -54,6 +54,18 @@ public:
         clampScroll();
     }
 
+    float getScale() const { return m_Frame->scale; }
+
+    // Zoom, keeping the map cell under the screen point (ax, ay) under it.
+    void setScale(float scale, float ax, float ay) {
+        const SDL_Point anchorCell = screenToCell(ax, ay);
+        m_Frame->scale = scale;
+        // choose the scroll position that puts that same cell back under the point
+        m_Frame->scrollOffset.x = anchorCell.x - (int)std::floor((ax - m_Frame->area.x) / tilePixelsW());
+        m_Frame->scrollOffset.y = anchorCell.y - (int)std::floor((ay - m_Frame->area.y) / tilePixelsH());
+        clampScroll();
+    }
+
     // Screen position -> map cell (can be outside the map).
     SDL_Point screenToCell(float sx, float sy) const {
         return {
@@ -124,6 +136,15 @@ public:
             }
         }
 
+        SDL_SetRenderClipRect(renderer, nullptr);
+    }
+
+    // One tile drawn over a cell without touching the map (used for previews).
+    void renderTileOverlay(SDL_Renderer* renderer, int id, int cellX, int cellY) {
+        if (id < 0 || !m_Map || m_Map->layers.empty()) return;
+        const SDL_Rect clip = m_Frame->clipRect();
+        SDL_SetRenderClipRect(renderer, &clip);
+        drawTile(renderer, m_Map->layers[0]->m_TileSet, id, cellToScreen(cellX, cellY));
         SDL_SetRenderClipRect(renderer, nullptr);
     }
 

@@ -15,6 +15,9 @@ enum EditorCommand {
     CMD_EDIT_FILL_RANDOM,
     CMD_EDIT_DRAW,
     CMD_EDIT_DRAW_RANDOM,
+    CMD_EDIT_LINE_JOINED,       // straight line, brushes chained end to end
+    CMD_EDIT_LINE_SOLID,        // straight line, brush stamped on every cell (overlapping)
+    CMD_EDIT_PATTERN,           // toggle: brush is used as a repeating tile mask
 
     CMD_BRUSH_PICK = 120,
     CMD_BRUSH_SHUFFLE_LEFT,
@@ -31,6 +34,10 @@ enum EditorCommand {
     CMD_MAP_FILL_EDGE,
 
     CMD_HELP_ABOUT = 150,
+
+    CMD_VIEW_ZOOM_IN = 160,
+    CMD_VIEW_ZOOM_OUT,
+    CMD_VIEW_ZOOM_RESET,
 
     CMD_LAYER_SELECT_BASE = 200      // + layer index (0..8)
 };

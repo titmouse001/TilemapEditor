@@ -27,6 +27,20 @@ public:
         return tileIDs[x + (size_t)y * width];
     }
 
+    // The brush as a repeating mask laid over the whole map: the tile the mask has at map cell (x, y).
+    // Aligned to the map grid, like the pattern flood fill, so strokes line up with each other.
+    int sample(int x, int y) const {
+        if (empty()) return -1;
+        int sx = x % width;  if (sx < 0) sx += width;
+        int sy = y % height; if (sy < 0) sy += height;
+        return tileIDs[sx + (size_t)sy * width];
+    }
+
+    template <class RNG>
+    int sampleRandom(RNG& rng) const {
+        return empty() ? -1 : tileIDs[rng() % tileIDs.size()];
+    }
+
     void setSingle(int id) {
         width = height = 1;
         tileIDs.assign(1, id);

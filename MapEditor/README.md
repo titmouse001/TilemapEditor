@@ -20,14 +20,28 @@ Needs C++20.
 | P | Pick Brush (drag over the map, Esc cancels) | U / Ctrl+Z | undo |
 | N | step left brush to next tile ids | W / E / T | waypoint place / relocate / build path counter |
 | Ctrl+N / O / S | new / open / save | F1 About | F11 fullscreen |
+| + / - , Ctrl+Wheel | zoom the map in / out (around the mouse) | Ctrl+0 | reset zoom to the configured default |
+| L | Line tool (joined) | M | toggle "Brush As Pattern" |
 | Drag the grey splitter | re-flows the tile picker |
 
 Menus are identical to the old editor (File, Edit, Brush, Layer, Map, Help).
 
+## New tools
+**Zoom** (View menu): 25% to 800%. *Reset Zoom* returns to `MapScale` / `MapScalePercent` from Configuration.xml.
+
+**Line** (Edit menu): press where the line starts, drag, release where it ends - a live preview is shown and
+nothing is drawn until you release (Esc cancels). One undo removes the whole line.
+* *Line (Joined)*: the brush is chained end to end along the line, so a 3 wide road piece gives 3 wide pieces that touch.
+* *Line (Overlap)*: the brush is stamped on every cell (a thick continuous line; later stamps overwrite earlier ones).
+
+**Brush As Pattern** (Edit menu, a toggle): the brush becomes a repeating tile mask laid over the map (aligned to the
+map grid, like the pattern fill). Draw, Draw Random and Line then paint single cells, taking the tile the mask has at that
+spot, so strokes always line up. Draw Random picks a random tile from the brush instead.
+
 ## Configuration.xml
 Same format. Image paths that don't exist are also looked up by file name next to the exe.
 New optional keys: `TileWidth/TileHeight`, `PickerScale` (2), `MapScale` (1), `WheelScrollTiles` (1),
-`Font`, `FontSize`, `UIFontSize`, `PathCounterLayer`, `WayPointLayer`.
+`MapScalePercent` (e.g. 150), `Font`, `FontSize`, `UIFontSize`, `PathCounterLayer`, `WayPointLayer`.
 
 ## .map files
 Binary format is unchanged - old maps open, new maps open in the old editor.

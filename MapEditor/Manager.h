@@ -26,7 +26,7 @@
 class Manager : private SingletonClient {
 public:
 
-    enum DrawMode { eDRAW, eFLOOD_FILL, eDRAW_SHUFFLE, eFLOOD_FILL_SHUFFLE };
+    enum DrawMode { eDRAW, eFLOOD_FILL, eDRAW_SHUFFLE, eFLOOD_FILL_SHUFFLE, eLINE_JOINED, eLINE_SOLID };
 
     // ---- life cycle (called from main.cpp) ----
     bool init(const char* title, int width, int height);
@@ -55,14 +55,17 @@ public:
     UndoManager& getUndo() { return m_Undo; }
     WaypointState& getWaypoints() { return m_Waypoints; }
     DrawMode getDrawMode() const { return m_DrawMode; }
+    bool getBrushAsMask() const { return m_BrushAsMask; }
+    float getZoom() const { return m_MapView->getScale(); }
     SDL_Renderer* getRenderer() { return m_Renderer; }
     Uint32 m_CommandEvent = 0;                    // custom SDL event types
     Uint32 m_FileEvent = 0;
+    Uint32 m_MenuEvent = 0;                       // user.code 1 = a menu opened, 0 = it closed
     std::atomic<bool> m_FileDialogBusy{ false };
 
 private:
 
-    enum class Interaction { None, Splitter, Picker, Cut, Draw };
+    enum class Interaction { None, Splitter, Picker, Cut, Draw, Line };
 
     // setup helpers
     std::string resolvePath(const std::string& name) const;
@@ -82,6 +85,14 @@ private:
 
     // editing
     void applyBrushAt(int cellX, int cellY);
+    void stampAt(int cellX, int cellY, bool randomise);
+    std::vector<SDL_Point> lineStampPositions(SDL_Point from, SDL_Point to, const TileClipboard& brush) const;
+    void commitLine();
+    bool isLineMode() const { return m_DrawMode == eLINE_JOINED || m_DrawMode == eLINE_SOLID; }
+    bool isFillMode() const { return m_DrawMode == eFLOOD_FILL || m_DrawMode == eFLOOD_FILL_SHUFFLE; }
+    void cancelInteraction();
+    void zoom(int direction);                     // +1 in, -1 out, 0 back to the configured default
+    void toggleBrushAsMask();
     void finishCut();
     void updateCutHighlight(SDL_Point cell);
     void scrollHoveredView(int dx, int dy);
@@ -146,6 +157,7 @@ private:
     int m_ActiveBrush = 0;          // the brush last used/picked (shown as the preview)
     DrawMode m_DrawMode = eDRAW;
     bool m_CutMode = false;
+    bool m_BrushAsMask = false;     // draw / line paint single cells sampled from the brush, repeating
 
     UndoManager m_Undo;
     WaypointState m_Waypoints;
@@ -154,6 +166,7 @@ private:
     int m_PickerColumns = 20;
     float m_PickerScale = 2.0f;
     float m_MapScale = 1.0f;
+    float m_DefaultMapScale = 1.0f;   // what 'Reset Zoom' goes back to
     int m_WheelTiles = 1;
     std::string m_PathCounterLayer = "PathCounter";
     std::string m_WaypointLayer = "counterTemp";
@@ -166,6 +179,12 @@ private:
     int m_InteractionSide = 0;
     SDL_Point m_LastCell = { 0, 0 };
     SDL_Point m_CutStart = { 0, 0 };
+    SDL_Point m_LineStart = { 0, 0 };
+    SDL_Point m_LineEnd = { 0, 0 };
+
+    // A menu is open, or one has only just closed: mouse presses in that time belong to the menu.
+    bool m_MenuActive = false;
+    Uint64 m_IgnoreMouseDownUntil = 0;
 
     // dialogs
     enum class DialogPurpose { None, NewMap, ResizeMap };

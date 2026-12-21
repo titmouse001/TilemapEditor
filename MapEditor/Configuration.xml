@@ -23,6 +23,8 @@
   <!-- New in the SDL3 version (all optional) -->
   <integer Name="PickerScale"      Value = "2" />
   <integer Name="MapScale"         Value = "1" />
+  <!-- <integer Name="MapScalePercent" Value = "150" /> optional, overrides MapScale (25..800) -->
+	
   <integer Name="WheelScrollTiles" Value = "1" />
   <string  Name="PathCounterLayer" Value = "PathCounter" />
   <string  Name="WayPointLayer"    Value = "counterTemp" />

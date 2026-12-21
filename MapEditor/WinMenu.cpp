@@ -10,21 +10,41 @@
 
 namespace {
 
-    HWND  g_Hwnd = nullptr;
-    HMENU g_LayerMenu = nullptr;
-    HMENU g_EditMenu = nullptr;
-    Uint32 g_CommandEvent = 0;
+    HWND    g_Hwnd = nullptr;
+    WNDPROC g_OldProc = nullptr;
+    HMENU   g_LayerMenu = nullptr;
+    HMENU   g_EditMenu = nullptr;
+    Uint32  g_CommandEvent = 0;
+    Uint32  g_MenuEvent = 0;
     const int kLayerFixedItems = 6;     // Add, Remove, Hide, Show, Clear, separator
 
-    bool WindowsMessageHook(void* /*userdata*/, MSG* msg) {
-        if (msg->message == WM_COMMAND && HIWORD(msg->wParam) == 0 && msg->lParam == 0) {
-            SDL_Event e;
-            SDL_zero(e);
-            e.type = g_CommandEvent;
-            e.user.code = (Sint32)LOWORD(msg->wParam);
-            SDL_PushEvent(&e);
+    void pushEvent(Uint32 type, Sint32 code) {
+        SDL_Event e;
+        SDL_zero(e);
+        e.type = type;
+        e.user.code = code;
+        SDL_PushEvent(&e);
+    }
+
+    // We sit in front of SDL's window procedure so we see messages that are SENT to the window
+    // (SDL's message hook only sees posted ones).  That lets us know when a menu is open, so
+    // clicks that belong to the menu never reach the map as paint clicks.
+    LRESULT CALLBACK MenuSubclassProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+        switch (msg) {
+        case WM_COMMAND:
+            if (HIWORD(wParam) == 0 && lParam == 0) {       // from a menu
+                pushEvent(g_CommandEvent, (Sint32)LOWORD(wParam));
+                return 0;
+            }
+            break;
+        case WM_ENTERMENULOOP:
+            pushEvent(g_MenuEvent, 1);
+            break;
+        case WM_EXITMENULOOP:
+            pushEvent(g_MenuEvent, 0);
+            break;
         }
-        return true;
+        return CallWindowProcW(g_OldProc, hwnd, msg, wParam, lParam);
     }
 
     std::wstring widen(const std::string& s) {
@@ -42,8 +62,9 @@ namespace {
 
 namespace WinMenu {
 
-    void create(SDL_Window* window, Uint32 commandEventType) {
+    void create(SDL_Window* window, Uint32 commandEventType, Uint32 menuEventType) {
         g_CommandEvent = commandEventType;
+        g_MenuEvent = menuEventType;
         g_Hwnd = (HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
         if (!g_Hwnd) return;
 
@@ -57,12 +78,18 @@ namespace WinMenu {
         add(file, CMD_FILE_EXIT, L"Exit");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)file, L"File");
 
+        // The radio group (Fill .. Line Overlap) must stay contiguous, see setDrawMode().
         g_EditMenu = CreatePopupMenu();
         add(g_EditMenu, CMD_EDIT_UNDO, L"Undo\tCtrl+Z / U");
+        AppendMenuW(g_EditMenu, MF_SEPARATOR, 0, nullptr);
         add(g_EditMenu, CMD_EDIT_FILL, L"Fill");
         add(g_EditMenu, CMD_EDIT_FILL_RANDOM, L"Fill Random");
         add(g_EditMenu, CMD_EDIT_DRAW, L"Draw");
         add(g_EditMenu, CMD_EDIT_DRAW_RANDOM, L"Draw Random");
+        add(g_EditMenu, CMD_EDIT_LINE_JOINED, L"Line (Joined)\tL");
+        add(g_EditMenu, CMD_EDIT_LINE_SOLID, L"Line (Overlap)");
+        AppendMenuW(g_EditMenu, MF_SEPARATOR, 0, nullptr);
+        add(g_EditMenu, CMD_EDIT_PATTERN, L"Brush As Pattern\tM");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)g_EditMenu, L"Edit");
 
         HMENU brush = CreatePopupMenu();
@@ -86,12 +113,18 @@ namespace WinMenu {
         add(map, CMD_MAP_FILL_EDGE, L"Fill Edge");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)map, L"Map");
 
+        HMENU view = CreatePopupMenu();
+        add(view, CMD_VIEW_ZOOM_IN, L"Zoom In\t+  (Ctrl+Wheel)");
+        add(view, CMD_VIEW_ZOOM_OUT, L"Zoom Out\t-");
+        add(view, CMD_VIEW_ZOOM_RESET, L"Reset Zoom\tCtrl+0");
+        AppendMenuW(bar, MF_POPUP, (UINT_PTR)view, L"View");
+
         HMENU help = CreatePopupMenu();
         add(help, CMD_HELP_ABOUT, L"About MapEdit\tF1");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)help, L"Help");
 
         SetMenu(g_Hwnd, bar);
-        SDL_SetWindowsMessageHook(WindowsMessageHook, nullptr);
+        g_OldProc = (WNDPROC)SetWindowLongPtrW(g_Hwnd, GWLP_WNDPROC, (LONG_PTR)MenuSubclassProc);
     }
 
     void setLayers(const std::vector<std::string>& names, int current) {
@@ -111,7 +144,12 @@ namespace WinMenu {
 
     void setDrawMode(int command) {
         if (!g_EditMenu) return;
-        CheckMenuRadioItem(g_EditMenu, CMD_EDIT_FILL, CMD_EDIT_DRAW_RANDOM, command, MF_BYCOMMAND);
+        CheckMenuRadioItem(g_EditMenu, CMD_EDIT_FILL, CMD_EDIT_LINE_SOLID, command, MF_BYCOMMAND);
+    }
+
+    void setPatternChecked(bool checked) {
+        if (!g_EditMenu) return;
+        CheckMenuItem(g_EditMenu, CMD_EDIT_PATTERN, MF_BYCOMMAND | (checked ? MF_CHECKED : MF_UNCHECKED));
     }
 }
 

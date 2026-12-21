@@ -12,6 +12,9 @@ namespace {
     constexpr int kMinMapViewWidth = 64;
     constexpr int kStatusBarHeight = 22;
     constexpr int kMaxMapCells = 16 * 1024 * 1024;
+    constexpr Uint64 kMenuClickGuardNs = 150ULL * 1000 * 1000;   // 150 ms
+
+    const float kZoomSteps[] = { 0.25f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f, 8.0f };
 
     bool pathExists(const std::string& path) {
         SDL_PathInfo info;
@@ -28,6 +31,8 @@ namespace {
         case Manager::eFLOOD_FILL:         return CMD_EDIT_FILL;
         case Manager::eFLOOD_FILL_SHUFFLE: return CMD_EDIT_FILL_RANDOM;
         case Manager::eDRAW_SHUFFLE:       return CMD_EDIT_DRAW_RANDOM;
+        case Manager::eLINE_JOINED:        return CMD_EDIT_LINE_JOINED;
+        case Manager::eLINE_SOLID:         return CMD_EDIT_LINE_SOLID;
         default:                           return CMD_EDIT_DRAW;
         }
     }
@@ -116,13 +121,14 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
         return false;
     }
 
-    const Uint32 events = SDL_RegisterEvents(2);
+    const Uint32 events = SDL_RegisterEvents(3);
     if (events == 0) {
         SDL_Log("SDL_RegisterEvents failed");
         return false;
     }
     m_CommandEvent = events;
     m_FileEvent = events + 1;
+    m_MenuEvent = events + 2;
 
     // ---- configuration (optional) ----
     if (!m_Config.load(resolvePath(m_ConfigPath))) {
@@ -130,6 +136,9 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
     }
     m_PickerScale = std::max(1, m_Config.getInt("PickerScale", 2)) * 1.0f;
     m_MapScale = std::max(1, m_Config.getInt("MapScale", 1)) * 1.0f;
+    // optional finer control, e.g. 150 = 150%
+    m_MapScale = std::clamp(m_Config.getInt("MapScalePercent", (int)(m_MapScale * 100)), 25, 800) / 100.0f;
+    m_DefaultMapScale = m_MapScale;
     m_WheelTiles = std::max(1, m_Config.getInt("WheelScrollTiles", 1));
     m_PathCounterLayer = m_Config.getString("PathCounterLayer", m_PathCounterLayer);
     m_WaypointLayer = m_Config.getString("WayPointLayer", m_WaypointLayer);
@@ -191,7 +200,7 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
     m_MapView->m_PathCounterLayer = m_PathCounterLayer;
     m_MapView->m_Waypoints = &m_Waypoints;
 
-    WinMenu::create(m_Window, m_CommandEvent);
+    WinMenu::create(m_Window, m_CommandEvent, m_MenuEvent);
     SDL_SetWindowSize(m_Window, appWidth, appHeight);     // the menu bar took some of the client area
     layout();
 
@@ -280,7 +289,23 @@ SDL_AppResult Manager::handleEvent(SDL_Event* e) {
         return SDL_APP_CONTINUE;
     }
 
+    // A menu opened or closed (Windows).  Never let a menu click count as a paint click:
+    // drop whatever was being dragged, ignore presses while the menu is up, and for a moment after
+    // it closes (the click that dismisses a menu can arrive as an ordinary mouse press afterwards).
+    if (e->type == m_MenuEvent) {
+        m_MenuActive = (e->user.code != 0);
+        cancelInteraction();
+        m_MouseInWindow = false;
+        if (!m_MenuActive) {
+            m_IgnoreMouseDownUntil = SDL_GetTicksNS() + kMenuClickGuardNs;
+        }
+        return SDL_APP_CONTINUE;
+    }
+
     switch (e->type) {
+    case SDL_EVENT_WINDOW_FOCUS_LOST:
+        cancelInteraction();
+        return SDL_APP_CONTINUE;
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
         layout();
@@ -328,6 +353,9 @@ void Manager::onKeyDown(const SDL_Event& e) {
         case SDLK_O: executeCommand(CMD_FILE_OPEN); break;
         case SDLK_S: executeCommand(CMD_FILE_SAVE); break;
         case SDLK_Z: executeCommand(CMD_EDIT_UNDO); break;
+        case SDLK_0: case SDLK_KP_0: executeCommand(CMD_VIEW_ZOOM_RESET); break;
+        case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS: executeCommand(CMD_VIEW_ZOOM_IN); break;
+        case SDLK_MINUS: case SDLK_KP_MINUS: executeCommand(CMD_VIEW_ZOOM_OUT); break;
         }
         return;
     }
@@ -344,6 +372,9 @@ void Manager::onKeyDown(const SDL_Event& e) {
 
     switch (key) {
     case SDLK_ESCAPE:
+        if (m_Interaction == Interaction::Line) {
+            cancelInteraction();
+        }
         if (m_CutMode) {
             m_CutMode = false;
             m_MapView->m_HasHighlight = false;
@@ -359,6 +390,10 @@ void Manager::onKeyDown(const SDL_Event& e) {
         break;
     }
     case SDLK_P: executeCommand(CMD_BRUSH_PICK); break;
+    case SDLK_L: executeCommand(CMD_EDIT_LINE_JOINED); break;
+    case SDLK_M: executeCommand(CMD_EDIT_PATTERN); break;
+    case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS: executeCommand(CMD_VIEW_ZOOM_IN); break;
+    case SDLK_MINUS: case SDLK_KP_MINUS: executeCommand(CMD_VIEW_ZOOM_OUT); break;
     case SDLK_U: executeCommand(CMD_EDIT_UNDO); break;
     case SDLK_N:
         // step the left brush on to the next tile id(s) - handy for browsing the tile set
@@ -390,6 +425,10 @@ void Manager::onMouseDown(const SDL_Event& e) {
     const Uint8 button = e.button.button;
     if ((button != SDL_BUTTON_LEFT && button != SDL_BUTTON_RIGHT) || m_Interaction != Interaction::None) {
         return;
+    }
+    const Uint64 when = e.button.timestamp ? e.button.timestamp : SDL_GetTicksNS();
+    if (m_MenuActive || when <= m_IgnoreMouseDownUntil) {
+        return;             // this press belongs to a menu, not the editor
     }
     const int side = (button == SDL_BUTTON_RIGHT) ? 1 : 0;
     m_InteractionButton = button;
@@ -431,11 +470,18 @@ void Manager::onMouseDown(const SDL_Event& e) {
             return;
         }
 
+        if (isLineMode()) {
+            // rubber band: nothing is drawn until the button is released
+            m_Interaction = Interaction::Line;
+            m_LineStart = m_LineEnd = cell;
+            return;
+        }
+
         MapDataLayer* layer = m_Map->current();
         m_Undo.beginStroke(layer);
         applyBrushAt(cell.x, cell.y);
 
-        if (m_DrawMode == eFLOOD_FILL || m_DrawMode == eFLOOD_FILL_SHUFFLE) {
+        if (isFillMode()) {
             m_Undo.endStroke();             // fills happen once per click
             if (m_DrawMode == eFLOOD_FILL_SHUFFLE) {
                 setDrawMode(eDRAW);         // random fill is one shot, like the old editor
@@ -462,6 +508,9 @@ void Manager::onMouseMotion(const SDL_Event& e) {
         break;
     case Interaction::Cut:
         updateCutHighlight(m_MapView->screenToCell(m_MouseX, m_MouseY));
+        break;
+    case Interaction::Line:
+        m_LineEnd = m_MapView->screenToCell(m_MouseX, m_MouseY);
         break;
     case Interaction::Draw: {
         const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
@@ -497,6 +546,10 @@ void Manager::onMouseUp(const SDL_Event& e) {
     case Interaction::Draw:
         m_Undo.endStroke();
         break;
+    case Interaction::Line:
+        m_LineEnd = m_MapView->screenToCell(m_MouseX, m_MouseY);
+        commitLine();
+        break;
     default:
         break;
     }
@@ -507,7 +560,12 @@ void Manager::onMouseUp(const SDL_Event& e) {
 void Manager::onMouseWheel(const SDL_Event& e) {
     const int notches = (int)std::lround(e.wheel.y);
     if (notches == 0) return;
-    const bool shift = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
+    const SDL_Keymod mods = SDL_GetModState();
+    if ((mods & SDL_KMOD_CTRL) != 0) {
+        for (int i = 0; i < std::abs(notches); ++i) zoom(notches > 0 ? 1 : -1);
+        return;
+    }
+    const bool shift = (mods & SDL_KMOD_SHIFT) != 0;
     const int amount = -notches * m_WheelTiles;       // wheel up = scroll towards the top/left
     if (shift) scrollHoveredView(amount, 0);
     else       scrollHoveredView(0, amount);
@@ -551,11 +609,10 @@ void Manager::applyBrushAt(int cx, int cy) {
 
     switch (m_DrawMode) {
     case eDRAW:
-        brush.pasteCentered(*layer, cx, cy);
+        stampAt(cx, cy, false);
         break;
     case eDRAW_SHUFFLE:
-        brush.shuffle(m_Rng);
-        brush.pasteCentered(*layer, cx, cy);
+        stampAt(cx, cy, true);
         break;
     case eFLOOD_FILL:
         EditTools::floodFill(*layer, cx, cy, brush, false, m_Rng);
@@ -563,7 +620,104 @@ void Manager::applyBrushAt(int cx, int cy) {
     case eFLOOD_FILL_SHUFFLE:
         EditTools::floodFill(*layer, cx, cy, brush, true, m_Rng);
         break;
+    case eLINE_JOINED:
+    case eLINE_SOLID:
+        break;              // lines are drawn when the button is released, see commitLine()
     }
+}
+
+// One stamp of the brush.  Normally the whole brush, centred on the cell.  With "Brush As Pattern"
+// the brush is a repeating mask instead: just this one cell is painted, with the tile the mask
+// has at this spot of the map (or a random tile of the brush for the random mode).
+void Manager::stampAt(int cx, int cy, bool randomise) {
+    TileClipboard& brush = activeBrush();
+    MapDataLayer* layer = m_Map->current();
+    if (brush.empty() || !layer) return;
+
+    if (m_BrushAsMask) {
+        const int id = randomise ? brush.sampleRandom(m_Rng) : brush.sample(cx, cy);
+        if (id >= 0) layer->set(cx, cy, id);
+        return;
+    }
+    if (randomise) brush.shuffle(m_Rng);
+    brush.pasteCentered(*layer, cx, cy);
+}
+
+// Where the brush is stamped along a straight line.
+//  Joined : brushes are chained end to end along the long axis of the line, so a 3 wide
+//           brush gives 3 wide pieces that touch rather than smear over each other.
+//  Overlap: a stamp on every cell (a thick continuous line).
+// A pattern mask paints single cells, so it always has a stamp on every cell.
+std::vector<SDL_Point> Manager::lineStampPositions(SDL_Point from, SDL_Point to, const TileClipboard& brush) const {
+    std::vector<SDL_Point> cells;
+    cells.push_back(from);
+    EditTools::forEachCellOnLine(from.x, from.y, to.x, to.y, [&cells](int x, int y) { cells.push_back({ x, y }); });
+
+    int spacing = 1;
+    if (m_DrawMode == eLINE_JOINED && !m_BrushAsMask && !brush.empty()) {
+        const bool horizontal = std::abs(to.x - from.x) >= std::abs(to.y - from.y);
+        spacing = std::max(1, horizontal ? brush.width : brush.height);
+    }
+
+    std::vector<SDL_Point> stamps;
+    for (size_t i = 0; i < cells.size(); i += (size_t)spacing) {
+        stamps.push_back(cells[i]);
+    }
+    return stamps;
+}
+
+void Manager::commitLine() {
+    MapDataLayer* layer = m_Map->current();
+    if (!layer || activeBrush().empty()) return;
+    UndoScope scope(m_Undo, layer);
+    for (const SDL_Point& p : lineStampPositions(m_LineStart, m_LineEnd, activeBrush())) {
+        stampAt(p.x, p.y, false);
+    }
+}
+
+// Stop whatever the mouse was in the middle of without applying it (menu opened, window lost focus, Esc).
+void Manager::cancelInteraction() {
+    switch (m_Interaction) {
+    case Interaction::Draw:
+        m_Undo.endStroke();             // keep what was painted so far as one undo step
+        break;
+    case Interaction::Cut:
+        m_MapView->m_HasHighlight = false;
+        break;
+    default:
+        break;
+    }
+    m_Interaction = Interaction::None;
+    updateCursor();
+}
+
+void Manager::zoom(int direction) {
+    const float current = m_MapView->getScale();
+    float next = current;
+    if (direction == 0) {
+        next = m_DefaultMapScale;
+    }
+    else if (direction > 0) {
+        for (float s : kZoomSteps) { if (s > current + 0.001f) { next = s; break; } }
+    }
+    else {
+        for (int i = (int)(sizeof(kZoomSteps) / sizeof(kZoomSteps[0])) - 1; i >= 0; --i) {
+            if (kZoomSteps[i] < current - 0.001f) { next = kZoomSteps[i]; break; }
+        }
+    }
+    if (std::fabs(next - current) < 0.001f) {
+        return;
+    }
+    // zoom around the mouse if it is over the map, otherwise around the middle of the view
+    const SDL_FRect& area = m_MapView->m_Frame->area;
+    const float ax = mouseInMap() ? m_MouseX : area.x + area.w * 0.5f;
+    const float ay = mouseInMap() ? m_MouseY : area.y + area.h * 0.5f;
+    m_MapView->setScale(next, ax, ay);
+}
+
+void Manager::toggleBrushAsMask() {
+    m_BrushAsMask = !m_BrushAsMask;
+    syncMenu();
 }
 
 // ---------------------------------------------------------------------------------
@@ -601,6 +755,13 @@ void Manager::executeCommand(int command) {
     case CMD_EDIT_FILL_RANDOM: setDrawMode(eFLOOD_FILL_SHUFFLE); break;
     case CMD_EDIT_DRAW:        setDrawMode(eDRAW); break;
     case CMD_EDIT_DRAW_RANDOM: setDrawMode(eDRAW_SHUFFLE); break;
+    case CMD_EDIT_LINE_JOINED: setDrawMode(eLINE_JOINED); break;
+    case CMD_EDIT_LINE_SOLID:  setDrawMode(eLINE_SOLID); break;
+    case CMD_EDIT_PATTERN:     toggleBrushAsMask(); break;
+
+    case CMD_VIEW_ZOOM_IN:     zoom(1); break;
+    case CMD_VIEW_ZOOM_OUT:    zoom(-1); break;
+    case CMD_VIEW_ZOOM_RESET:  zoom(0); break;
 
     case CMD_BRUSH_PICK:
         m_CutMode = true;
@@ -886,7 +1047,7 @@ void Manager::showAbout() {
         m_AppTitle + "\n\n"
         "Built using C++ / SDL3\n"
         "with the additional libs SDL3_image and SDL3_ttf\n\n"
-        "2013/2026 - Paul Overy  (ported to SDL3)", false);
+        "2013 - Paul Overy  (ported to SDL3)", false);
 }
 
 void Manager::syncMenu() {
@@ -894,9 +1055,10 @@ void Manager::syncMenu() {
     for (const auto& layer : m_Map->layers) names.push_back(layer->name);
     WinMenu::setLayers(names, m_Map->currentLayer);
     WinMenu::setDrawMode(drawModeCommand(m_DrawMode));
+    WinMenu::setPatternChecked(m_BrushAsMask);
 }
 
-// "Map Editor v2.00 / brush: 3x2 / layer:'First Layer' / map:128x128 -- file.map"
+// "Map Editor v1.23 / brush: 3x2 / layer:'First Layer' / map:128x128 -- file.map"
 void Manager::updateTitle() {
     if (!m_Window) return;
     std::string title = m_AppTitle;
@@ -925,7 +1087,7 @@ void Manager::updateCursor() {
         wanted = m_CursorResize;
     }
     else if (mouseInMap()) {
-        const bool filling = (m_DrawMode == eFLOOD_FILL || m_DrawMode == eFLOOD_FILL_SHUFFLE) && !m_CutMode;
+        const bool filling = isFillMode() && !m_CutMode;
         wanted = filling ? m_CursorFloodFill : m_CursorCrossHair;
     }
     if (wanted != m_CursorCurrent) {
@@ -965,8 +1127,10 @@ void Manager::drawStatusBar() {
         status += "  |  brush " + std::string(m_ActiveBrush ? "R " : "L ") +
                   std::to_string(brush.width) + "x" + std::to_string(brush.height);
     }
-    static const char* modeNames[] = { "Draw", "Fill", "Draw random", "Fill random" };
+    static const char* modeNames[] = { "Draw", "Fill", "Draw random", "Fill random", "Line (joined)", "Line (overlap)" };
     status += "  |  " + std::string(modeNames[m_DrawMode]);
+    if (m_BrushAsMask) status += " +pattern";
+    status += "  |  zoom " + std::to_string((int)std::lround(m_MapView->getScale() * 100)) + "%";
     if (m_CutMode) status += "  |  PICK BRUSH: drag over the map";
     m_Text.draw(status, bar.x + 6, bar.y + 2);
 }
@@ -992,10 +1156,18 @@ void Manager::run() {
     m_TilePickerView->render(m_Renderer);
 
     // preview of what a click would stamp
-    const bool previewMode = (m_DrawMode == eDRAW || m_DrawMode == eDRAW_SHUFFLE);
+    const bool previewMode = !isFillMode();
     if (mouseInMap() && m_Interaction == Interaction::None && !m_CutMode && previewMode && !m_Dialog.isOpen()) {
         const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
-        m_MapView->renderBrush(m_Renderer, activeBrush(), cell.x, cell.y);
+        if (m_BrushAsMask) m_MapView->renderTileOverlay(m_Renderer, activeBrush().sample(cell.x, cell.y), cell.x, cell.y);
+        else               m_MapView->renderBrush(m_Renderer, activeBrush(), cell.x, cell.y);
+    }
+    if (m_Interaction == Interaction::Line) {
+        const TileClipboard& brush = m_Brush[m_InteractionSide];
+        for (const SDL_Point& p : lineStampPositions(m_LineStart, m_LineEnd, brush)) {
+            if (m_BrushAsMask) m_MapView->renderTileOverlay(m_Renderer, brush.sample(p.x, p.y), p.x, p.y);
+            else               m_MapView->renderBrush(m_Renderer, brush, p.x, p.y);
+        }
     }
 
     drawStatusBar();

@@ -4,7 +4,7 @@
 
 #include "Manager.h"
 
-#define TITLE "Map Editor v2.00 (SDL3)"
+#define TITLE "Map Editor v26.12.21 (SDL3)"
 
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
 
