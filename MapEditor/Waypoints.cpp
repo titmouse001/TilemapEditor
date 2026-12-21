@@ -11,8 +11,9 @@ namespace {
         int y;
     };
 
-    // The three helpers below are straight ports of my old editor's line walking code.
-    // TODO: update me
+    // The three helpers below are straight ports of the old editor's line walking code.
+    // They are deliberately kept as they were so the generated path counter layers
+    // come out identical to the ones made by the SDL2 version.
 
     void mapline(float x1, float y1, float x2, float y2, std::vector<CellPoint>* line) {
         const bool steep = (std::fabs(y2 - y1) > std::fabs(x2 - x1));
@@ -129,7 +130,7 @@ namespace {
 namespace Waypoints {
 
     bool place(MapDataLayer& layer, int x, int y, WaypointState& state) {
-        if (!state.enabled() || !layer.inBounds(x, y)) {
+        if (!state.enabled() || layer.locked || !layer.inBounds(x, y)) {
             return false;
         }
         if (layer.get(x, y) != 1) {          // only onto the transparent block
@@ -141,7 +142,7 @@ namespace Waypoints {
     }
 
     bool relocate(MapDataLayer& layer, int x, int y, WaypointState& state) {
-        if (!state.enabled() || !layer.inBounds(x, y)) {
+        if (!state.enabled() || layer.locked || !layer.inBounds(x, y)) {
             return false;
         }
 
@@ -194,7 +195,7 @@ namespace Waypoints {
 
     void fillPathCounter(const MapDataLayer& source, MapDataLayer& target, int baseValue) {
         const std::map<int, SDL_Point> waypoints = collect(source, baseValue);
-        if (waypoints.size() < 4) {
+        if (target.locked || waypoints.size() < 4) {
             return;
         }
 

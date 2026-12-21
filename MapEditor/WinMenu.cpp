@@ -16,7 +16,7 @@ namespace {
     HMENU   g_EditMenu = nullptr;
     Uint32  g_CommandEvent = 0;
     Uint32  g_MenuEvent = 0;
-    const int kLayerFixedItems = 6;     // Add, Remove, Hide, Show, Clear, separator
+    const int kLayerFixedItems = 8;     // Add, Remove, Hide, Show, Lock, Unlock, Clear Layer, separator
 
     void pushEvent(Uint32 type, Sint32 code) {
         SDL_Event e;
@@ -103,12 +103,15 @@ namespace WinMenu {
         add(g_LayerMenu, CMD_LAYER_REMOVE, L"Remove");
         add(g_LayerMenu, CMD_LAYER_HIDE, L"Hide\tSpace");
         add(g_LayerMenu, CMD_LAYER_SHOW, L"Show\tSpace");
-        add(g_LayerMenu, CMD_LAYER_CLEAR, L"Clear");
+        add(g_LayerMenu, CMD_LAYER_LOCK, L"Lock\tK");
+        add(g_LayerMenu, CMD_LAYER_UNLOCK, L"Unlock\tK");
+        add(g_LayerMenu, CMD_LAYER_CLEAR, L"Clear Layer");
         AppendMenuW(g_LayerMenu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)g_LayerMenu, L"Layer");
 
         HMENU map = CreatePopupMenu();
-        add(map, CMD_MAP_CLEAR, L"Clear");
+        add(map, CMD_MAP_CLEAR, L"Clear All Layers");
+        add(map, CMD_LAYER_CLEAR, L"Clear Current Layer");
         add(map, CMD_MAP_RESIZE, L"ReSize...");
         add(map, CMD_MAP_FILL_EDGE, L"Fill Edge");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)map, L"Map");

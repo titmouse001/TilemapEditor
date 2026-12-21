@@ -20,13 +20,26 @@
   <string  Name="Layer8"           Value = "counterTemp" />
   <string  Name="Layer9"           Value = "SPARE3" />
 
-  <!-- New in the SDL3 version (all optional) -->
+  <!-- optional section -->
   <integer Name="PickerScale"      Value = "2" />
   <integer Name="MapScale"         Value = "1" />
   <!-- <integer Name="MapScalePercent" Value = "150" /> optional, overrides MapScale (25..800) -->
-	
   <integer Name="WheelScrollTiles" Value = "1" />
   <string  Name="PathCounterLayer" Value = "PathCounter" />
   <string  Name="WayPointLayer"    Value = "counterTemp" />
+
+  <!-- Layer locking, Value = 1 locks the layer  -->
+  <integer Name="Layer1Locked"     Value = "0" />
+  <integer Name="Layer2Locked"     Value = "0" />
+  <integer Name="Layer3Locked"     Value = "0" />
+  <integer Name="Layer4Locked"     Value = "0" />
+  <integer Name="Layer5Locked"     Value = "0" />
+  <integer Name="Layer6Locked"     Value = "0" />
+  <integer Name="Layer7Locked"     Value = "0" />
+  <integer Name="Layer8Locked"     Value = "0" />
+  <integer Name="Layer9Locked"     Value = "0" />
+
+  <!-- Starting state of "Add the configured layers"  (remembers this after) -->
+  <integer Name="NewMapAddLayers"  Value = "0" />
 
 </Data>

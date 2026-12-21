@@ -94,6 +94,8 @@ void Manager::createCursors() {
     m_CursorDefault = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
     m_CursorCrossHair = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR);
     m_CursorResize = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_EW_RESIZE);
+    m_CursorLocked = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NOT_ALLOWED);
+    if (!m_CursorLocked) m_CursorLocked = m_CursorDefault;
 
     // The paint bucket cursor from the old editor.
     static const Uint8 data[30] = { 0 };
@@ -142,6 +144,7 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
     m_WheelTiles = std::max(1, m_Config.getInt("WheelScrollTiles", 1));
     m_PathCounterLayer = m_Config.getString("PathCounterLayer", m_PathCounterLayer);
     m_WaypointLayer = m_Config.getString("WayPointLayer", m_WaypointLayer);
+    m_NewMapAddLayers = m_Config.getInt("NewMapAddLayers", 0) != 0;
 
     // ---- window ----
     if (!SDL_CreateWindowAndRenderer(title, appWidth, appHeight, SDL_WINDOW_RESIZABLE, &m_Window, &m_Renderer)) {
@@ -191,7 +194,7 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
     m_Map = std::make_unique<Map>();
     m_Map->setListener(&m_Undo);
     std::string firstName = m_Config.getLayerName(0);
-    m_Map->addLayer(firstName.empty() ? "Layer1" : firstName, m_TileSet.get(), mapW, mapH);
+    applyConfiguredLock(*m_Map->addLayer(firstName.empty() ? "Layer1" : firstName, m_TileSet.get(), mapW, mapH));
 
     // ---- views ----
     m_PickerColumns = m_TileSet->m_TileCols;
@@ -228,7 +231,9 @@ void Manager::shutdown() {
     if (m_CursorDefault) SDL_DestroyCursor(m_CursorDefault);
     if (m_CursorCrossHair) SDL_DestroyCursor(m_CursorCrossHair);
     if (m_CursorResize) SDL_DestroyCursor(m_CursorResize);
-    m_CursorDefault = m_CursorCrossHair = m_CursorFloodFill = m_CursorResize = m_CursorCurrent = nullptr;
+    if (m_CursorLocked && m_CursorLocked != m_CursorDefault) SDL_DestroyCursor(m_CursorLocked);
+    if (m_CursorDefault) { /* destroyed above */ }
+    m_CursorDefault = m_CursorCrossHair = m_CursorFloodFill = m_CursorResize = m_CursorLocked = m_CursorCurrent = nullptr;
 
     if (TTF_WasInit()) TTF_Quit();
     SDL_Quit();
@@ -385,10 +390,14 @@ void Manager::onKeyDown(const SDL_Event& e) {
     case SDLK_SPACE: {
         if (MapDataLayer* layer = m_Map->current()) {
             layer->visible = !layer->visible;
+            syncMenu();
             updateTitle();
         }
         break;
     }
+    case SDLK_K:
+        setLayerLocked(!m_Map->current()->locked);
+        break;
     case SDLK_P: executeCommand(CMD_BRUSH_PICK); break;
     case SDLK_L: executeCommand(CMD_EDIT_LINE_JOINED); break;
     case SDLK_M: executeCommand(CMD_EDIT_PATTERN); break;
@@ -463,6 +472,10 @@ void Manager::onMouseDown(const SDL_Event& e) {
                 std::clamp(cell.y, 0, m_Map->current()->getHeight() - 1) };
             updateCutHighlight(cell);
             return;
+        }
+
+        if (!isEditable(m_Map->current())) {
+            return;             // locked layer: say so, don't start a stroke
         }
 
         m_ActiveBrush = side;
@@ -744,7 +757,8 @@ void Manager::executeCommand(int command) {
         m_DialogPurpose = DialogPurpose::NewMap;
         m_Dialog.open(m_Window, "Create a New Map", "Create Map", {
             { "Width:",  std::to_string(m_Map->getWidth()) },
-            { "Height:", std::to_string(m_Map->getHeight()) } });
+            { "Height:", std::to_string(m_Map->getHeight()) } }, {
+            { "Add the " + std::to_string(configuredLayerCount()) + " configured layers", m_NewMapAddLayers } });
         break;
     }
     case CMD_FILE_OPEN:  showOpenDialog(); break;
@@ -782,12 +796,16 @@ void Manager::executeCommand(int command) {
     case CMD_LAYER_REMOVE: removeLayer(); break;
     case CMD_LAYER_HIDE:
         m_Map->current()->visible = false;
+        syncMenu();
         updateTitle();
         break;
     case CMD_LAYER_SHOW:
         m_Map->current()->visible = true;
+        syncMenu();
         updateTitle();
         break;
+    case CMD_LAYER_LOCK:   setLayerLocked(true); break;
+    case CMD_LAYER_UNLOCK: setLayerLocked(false); break;
     case CMD_LAYER_CLEAR:  clearCurrentLayer(); break;
 
     case CMD_MAP_CLEAR:    clearWholeMap(); break;
@@ -811,10 +829,14 @@ void Manager::onDialogOk() {
         return;             // keep the dialog open until the numbers make sense
     }
     const DialogPurpose purpose = m_DialogPurpose;
+    const bool addLayers = m_Dialog.getChecked(0);
     m_Dialog.close();
     m_DialogPurpose = DialogPurpose::None;
 
-    if (purpose == DialogPurpose::NewMap) createNewMap(w, h);
+    if (purpose == DialogPurpose::NewMap) {
+        m_NewMapAddLayers = addLayers;      // remembered for next time
+        createNewMap(w, h, addLayers);
+    }
     else if (purpose == DialogPurpose::ResizeMap) resizeMap(w, h);
 }
 
@@ -857,7 +879,7 @@ void Manager::addLayer() {
     if (name.empty()) {
         name = "Layer" + std::to_string(m_Map->layerCount() + 1);
     }
-    m_Map->addLayer(name, m_TileSet.get(), m_Map->getWidth(), m_Map->getHeight());
+    applyConfiguredLock(*m_Map->addLayer(name, m_TileSet.get(), m_Map->getWidth(), m_Map->getHeight()));
     m_Map->currentLayer = m_Map->layerCount() - 1;
     syncMenu();
     updateTitle();
@@ -868,6 +890,9 @@ void Manager::removeLayer() {
         showMessage("Warning", "The first layer can not be removed", true);
         return;
     }
+    if (!isEditable(m_Map->current())) {
+        return;                 // unlock it first, removing is destructive
+    }
     m_Undo.clear();
     m_Map->removeLayer(m_Map->currentLayer);
     recalcWaypointCounter();
@@ -875,38 +900,67 @@ void Manager::removeLayer() {
     updateTitle();
 }
 
-// "Layer > Clear" fills with the transparent block (tile 1).
+// "Layer > Clear" / "Map > Clear Current Layer": only the current layer, back to what a fresh layer
+// holds (tile 0 for the first layer, the transparent block, tile 1, for the others).
 void Manager::clearCurrentLayer() {
     MapDataLayer* layer = m_Map->current();
+    if (!isEditable(layer)) {
+        return;
+    }
     {
         UndoScope scope(m_Undo, layer);
-        layer->fill(1);
-    }
-    recalcWaypointCounter();
-}
-
-// "Map > Clear": the first layer back to tile 0, the others to the transparent block.
-void Manager::clearWholeMap() {
-    for (auto& layer : m_Map->layers) {
-        UndoScope scope(m_Undo, layer.get());
         layer->fill(layer->m_ClearValue);
     }
     recalcWaypointCounter();
 }
 
+// "Map > Clear All Layers": every layer that is not locked, undone together in one step.
+void Manager::clearWholeMap() {
+    std::string skipped;
+    {
+        UndoGroup group(m_Undo);
+        for (auto& layer : m_Map->layers) {
+            if (layer->locked) {
+                skipped += (skipped.empty() ? "" : ", ") + layer->name;
+                continue;
+            }
+            UndoScope scope(m_Undo, layer.get());
+            layer->fill(layer->m_ClearValue);
+        }
+    }
+    recalcWaypointCounter();
+    if (!skipped.empty()) {
+        showStatus("Locked layers were left alone: " + skipped);
+    }
+}
+
 void Manager::fillEdge() {
-    const int value = m_Brush[0].empty() ? 0 : std::max(0, m_Brush[0].get(0, 0));
     MapDataLayer* layer = m_Map->current();
+    if (!isEditable(layer)) {
+        return;
+    }
+    const int value = m_Brush[0].empty() ? 0 : std::max(0, m_Brush[0].get(0, 0));
     UndoScope scope(m_Undo, layer);
     layer->fillEdge(value);
 }
 
-void Manager::createNewMap(int w, int h) {
+// With addConfiguredLayers every layer named in Configuration.xml (Layer1..Layer9) is created up front.
+void Manager::createNewMap(int w, int h, bool addConfiguredLayers) {
     m_Undo.clear();
     m_Map->layers.clear();
     m_Map->currentLayer = 0;
-    std::string name = m_Config.getLayerName(0);
-    m_Map->addLayer(name.empty() ? "Layer1" : name, m_TileSet.get(), w, h);
+    const std::string first = m_Config.getLayerName(0);
+    applyConfiguredLock(*m_Map->addLayer(first.empty() ? "Layer1" : first, m_TileSet.get(), w, h));
+
+    if (addConfiguredLayers) {
+        for (int i = 1; i < Map::kMaxLayers; ++i) {
+            const std::string name = m_Config.getLayerName(i);
+            if (!name.empty() && !m_Map->findLayer(name)) {
+                applyConfiguredLock(*m_Map->addLayer(name, m_TileSet.get(), w, h));
+            }
+        }
+    }
+
     m_Map->name.clear();
     m_CurrentFile.clear();
     m_MapView->m_Frame->scrollOffset = { 0, 0 };
@@ -914,6 +968,56 @@ void Manager::createNewMap(int w, int h) {
     recalcWaypointCounter();
     syncMenu();
     updateTitle();
+}
+
+// ---- layer locking ----
+
+// How many layers Configuration.xml names (at most 9).
+int Manager::configuredLayerCount() const {
+    int count = 0;
+    for (int i = 0; i < Map::kMaxLayers; ++i) {
+        if (!m_Config.getLayerName(i).empty()) count++;
+    }
+    return std::max(count, 1);
+}
+
+// <integer Name="Layer3Locked" Value="1" /> locks the layer that Layer3 names whenever it is
+// created or loaded.  (Locks are not stored in .map files.)
+void Manager::applyConfiguredLock(MapDataLayer& layer) {
+    for (int i = 0; i < Map::kMaxLayers; ++i) {
+        if (!m_Config.getLayerName(i).empty() && m_Config.getLayerName(i) == layer.name &&
+            m_Config.getInt("Layer" + std::to_string(i + 1) + "Locked", 0) != 0) {
+            layer.locked = true;
+        }
+    }
+}
+
+bool Manager::isEditable(MapDataLayer* layer) {
+    if (layer && !layer->locked) {
+        return true;
+    }
+    if (layer) {
+        showStatus("Layer '" + layer->name + "' is locked - press K to unlock it");
+    }
+    return false;
+}
+
+void Manager::setLayerLocked(bool locked) {
+    MapDataLayer* layer = m_Map->current();
+    if (!layer) return;
+    if (locked && m_Interaction == Interaction::Draw) {
+        cancelInteraction();            // stop a stroke that is in progress
+    }
+    layer->locked = locked;
+    showStatus("Layer '" + layer->name + "' " + (locked ? "locked" : "unlocked"));
+    syncMenu();
+    updateTitle();
+    updateCursor();
+}
+
+void Manager::showStatus(const std::string& message) {
+    m_StatusMessage = message;
+    m_StatusUntil = SDL_GetTicks() + 2500;
 }
 
 void Manager::resizeMap(int w, int h) {
@@ -942,6 +1046,9 @@ void Manager::waypointCommand(int which) {
     }
     const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
     MapDataLayer* layer = m_Map->current();
+    if (!isEditable(layer)) {
+        return;
+    }
     UndoScope scope(m_Undo, layer);
     if (which == 0) Waypoints::place(*layer, cell.x, cell.y, m_Waypoints);
     else            Waypoints::relocate(*layer, cell.x, cell.y, m_Waypoints);
@@ -953,6 +1060,9 @@ void Manager::fillPathCounter() {
     if (!source || !target) {
         showMessage("Path counter",
             "This needs two layers:\n  waypoints in '" + m_WaypointLayer + "'\n  the counter in '" + m_PathCounterLayer + "'", true);
+        return;
+    }
+    if (!isEditable(target)) {
         return;
     }
     UndoScope scope(m_Undo, target);
@@ -1022,6 +1132,7 @@ bool Manager::loadFromFile(const std::string& path) {
     *m_Map = std::move(loaded);
     m_Map->setListener(&m_Undo);
     m_Map->currentLayer = 0;
+    for (auto& layer : m_Map->layers) applyConfiguredLock(*layer);   // lock state is not stored in the file
     m_Map->name = fileNameOnly(path);
     m_CurrentFile = path;
     m_MapView->m_Frame->scrollOffset = { sx, sy };
@@ -1052,13 +1163,15 @@ void Manager::showAbout() {
 
 void Manager::syncMenu() {
     std::vector<std::string> names;
-    for (const auto& layer : m_Map->layers) names.push_back(layer->name);
+    for (const auto& layer : m_Map->layers) {
+        names.push_back(layer->name + (layer->locked ? "  [locked]" : "") + (layer->visible ? "" : "  [hidden]"));
+    }
     WinMenu::setLayers(names, m_Map->currentLayer);
     WinMenu::setDrawMode(drawModeCommand(m_DrawMode));
     WinMenu::setPatternChecked(m_BrushAsMask);
 }
 
-// "Map Editor v1.23 / brush: 3x2 / layer:'First Layer' / map:128x128 -- file.map"
+// "Map Editor v2.00 / brush: 3x2 / layer:'First Layer' / map:128x128 -- file.map"
 void Manager::updateTitle() {
     if (!m_Window) return;
     std::string title = m_AppTitle;
@@ -1069,6 +1182,7 @@ void Manager::updateTitle() {
     if (const MapDataLayer* layer = m_Map->current()) {
         title += " / layer:'" + layer->name + "'";
         if (!layer->visible) title += " (hidden)";
+        if (layer->locked) title += " (locked)";
     }
     title += " / map:" + std::to_string(m_Map->getWidth()) + "x" + std::to_string(m_Map->getHeight());
     if (!m_Map->name.empty()) title += " -- " + m_Map->name;
@@ -1089,6 +1203,9 @@ void Manager::updateCursor() {
     else if (mouseInMap()) {
         const bool filling = isFillMode() && !m_CutMode;
         wanted = filling ? m_CursorFloodFill : m_CursorCrossHair;
+        if (!m_CutMode && m_Map->current() && m_Map->current()->locked) {
+            wanted = m_CursorLocked;        // can't draw here
+        }
     }
     if (wanted != m_CursorCurrent) {
         SDL_SetCursor(wanted);
@@ -1115,6 +1232,8 @@ void Manager::drawStatusBar() {
 
     const MapDataLayer* layer = m_Map->current();
     std::string status = "Layer " + std::to_string(m_Map->currentLayer + 1) + ": " + layer->name;
+    if (layer->locked) status += " [LOCKED]";
+    if (!layer->visible) status += " [hidden]";
     if (mouseInMap()) {
         const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
         status += "  |  " + std::to_string(cell.x) + "," + std::to_string(cell.y);
@@ -1133,6 +1252,14 @@ void Manager::drawStatusBar() {
     status += "  |  zoom " + std::to_string((int)std::lround(m_MapView->getScale() * 100)) + "%";
     if (m_CutMode) status += "  |  PICK BRUSH: drag over the map";
     m_Text.draw(status, bar.x + 6, bar.y + 2);
+
+    // short lived message (e.g. "layer is locked") sitting just above the status bar
+    if (SDL_GetTicks() < m_StatusUntil && !m_StatusMessage.empty()) {
+        const SDL_FRect note = { map.x, bar.y - kStatusBarHeight, map.w, (float)kStatusBarHeight };
+        SDL_SetRenderDrawColor(m_Renderer, 170, 40, 40, 225);
+        SDL_RenderFillRect(m_Renderer, &note);
+        m_Text.draw(m_StatusMessage, note.x + 6, note.y + 2);
+    }
 }
 
 void Manager::run() {
@@ -1156,7 +1283,7 @@ void Manager::run() {
     m_TilePickerView->render(m_Renderer);
 
     // preview of what a click would stamp
-    const bool previewMode = !isFillMode();
+    const bool previewMode = !isFillMode() && !m_Map->current()->locked;
     if (mouseInMap() && m_Interaction == Interaction::None && !m_CutMode && previewMode && !m_Dialog.isOpen()) {
         const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
         if (m_BrushAsMask) m_MapView->renderTileOverlay(m_Renderer, activeBrush().sample(cell.x, cell.y), cell.x, cell.y);

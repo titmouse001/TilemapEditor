@@ -44,7 +44,7 @@ public:
     void executeCommand(int command);
     bool saveToFile(const std::string& path);
     bool loadFromFile(const std::string& path);
-    void createNewMap(int w, int h);
+    void createNewMap(int w, int h, bool addConfiguredLayers = false);
     void resizeMap(int w, int h);
 
     // ---- access (used by the main loop's helpers and by tests) ----
@@ -93,6 +93,13 @@ private:
     void cancelInteraction();
     void zoom(int direction);                     // +1 in, -1 out, 0 back to the configured default
     void toggleBrushAsMask();
+
+    // layer locking
+    bool isEditable(MapDataLayer* layer);          // false (plus a status message) when the layer is locked
+    void setLayerLocked(bool locked);
+    void applyConfiguredLock(MapDataLayer& layer); // LayerNLocked from Configuration.xml
+    int configuredLayerCount() const;
+    void showStatus(const std::string& message);
     void finishCut();
     void updateCutHighlight(SDL_Point cell);
     void scrollHoveredView(int dx, int dy);
@@ -140,6 +147,7 @@ private:
     SDL_Cursor* m_CursorCrossHair = nullptr;
     SDL_Cursor* m_CursorFloodFill = nullptr;
     SDL_Cursor* m_CursorResize = nullptr;
+    SDL_Cursor* m_CursorLocked = nullptr;
     SDL_Cursor* m_CursorCurrent = nullptr;
 
     SDL_Texture* m_CheckerMap = nullptr;
@@ -190,6 +198,10 @@ private:
     enum class DialogPurpose { None, NewMap, ResizeMap };
     InputDialog m_Dialog;
     DialogPurpose m_DialogPurpose = DialogPurpose::None;
+
+    bool m_NewMapAddLayers = false;         // remembered tick of the New Map dialog
+    std::string m_StatusMessage;            // short lived message shown over the status bar
+    Uint64 m_StatusUntil = 0;
 
     std::string m_CurrentFile;
     std::string m_LastTitle;

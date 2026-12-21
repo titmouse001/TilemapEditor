@@ -22,6 +22,7 @@ Needs C++20.
 | Ctrl+N / O / S | new / open / save | F1 About | F11 fullscreen |
 | + / - , Ctrl+Wheel | zoom the map in / out (around the mouse) | Ctrl+0 | reset zoom to the configured default |
 | L | Line tool (joined) | M | toggle "Brush As Pattern" |
+| K | lock / unlock the current layer | | |
 | Drag the grey splitter | re-flows the tile picker |
 
 Menus are identical to the old editor (File, Edit, Brush, Layer, Map, Help).
@@ -38,10 +39,25 @@ nothing is drawn until you release (Esc cancels). One undo removes the whole lin
 map grid, like the pattern fill). Draw, Draw Random and Line then paint single cells, taking the tile the mask has at that
 spot, so strokes always line up. Draw Random picks a random tile from the brush instead.
 
+## Layers: locking, clearing, New Map
+**Lock** (Layer menu, or `K`): a locked layer refuses every edit - draw, fill, line, waypoints (W/E/T), fill edge and
+clear - and the cursor shows "not allowed" with a message in the status bar. Picking a brush from it still works, and
+Undo still works. A locked layer can't be removed, and *Map > Clear All Layers* leaves it alone (and tells you). The Layer
+menu shows `[locked]` / `[hidden]` next to each layer. The lock is enforced inside the layer itself, so no tool can bypass it.
+Defaults come from the config: `Layer3Locked = 1` locks the layer that `Layer3` names whenever it is created or a map is
+opened (locks are session state, not saved in .map files).
+
+**Clearing**: *Map > Clear Current Layer* (same as *Layer > Clear Layer*) clears just the layer you are on, back to what a
+fresh layer holds (tile 0 for the first layer, tile 1 / transparent for the others). *Map > Clear All Layers* clears all
+unlocked layers and is **one** undo step. (The old Layer > Clear filled even the first layer with tile 1; now both clears agree.)
+
+**New Map** has a tick box "Add the N configured layers", which creates every layer named in Configuration.xml
+(Layer1..Layer9) up front. It remembers your last choice; `NewMapAddLayers` sets the starting state.
+
 ## Configuration.xml
 Same format. Image paths that don't exist are also looked up by file name next to the exe.
 New optional keys: `TileWidth/TileHeight`, `PickerScale` (2), `MapScale` (1), `WheelScrollTiles` (1),
-`MapScalePercent` (e.g. 150), `Font`, `FontSize`, `UIFontSize`, `PathCounterLayer`, `WayPointLayer`.
+`MapScalePercent` (e.g. 150), `Layer1Locked`..`Layer9Locked`, `NewMapAddLayers`, `Font`, `FontSize`, `UIFontSize`, `PathCounterLayer`, `WayPointLayer`.
 
 ## .map files
 Binary format is unchanged - old maps open, new maps open in the old editor.

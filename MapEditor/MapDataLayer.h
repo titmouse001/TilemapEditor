@@ -30,6 +30,7 @@ public:
 
     std::string name;
     bool visible = true;
+    bool locked = false;        // a locked layer silently refuses every edit (not saved in the .map file)
     int  m_ClearValue = 0;      // what "clear" fills this layer with (0 first layer, 1 = transparent block for the others)
 
     MapDataLayer(int w, int h, TileSet* tileset, int fillValue)
@@ -50,10 +51,11 @@ public:
         return inBounds(x, y) ? tileIDs[x + (size_t)y * gridWidth] : -1;
     }
 
-    // Writes are silently ignored outside the layer, which is what makes
-    // pasting a brush that hangs over the edge of the map safe.
+    // Writes are silently ignored outside the layer (which is what makes pasting a brush that
+    // hangs over the edge of the map safe) and on a locked layer.  Undo, loading and resizing
+    // bypass the lock because they are not drawing.
     void set(int x, int y, int tileID) {
-        if (!inBounds(x, y)) {
+        if (locked || !inBounds(x, y)) {
             return;
         }
         const int index = x + y * gridWidth;

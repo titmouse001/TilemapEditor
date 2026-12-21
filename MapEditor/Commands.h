@@ -27,7 +27,9 @@ enum EditorCommand {
     CMD_LAYER_REMOVE,
     CMD_LAYER_HIDE,
     CMD_LAYER_SHOW,
-    CMD_LAYER_CLEAR,
+    CMD_LAYER_CLEAR,            // clears only the current layer
+    CMD_LAYER_LOCK,
+    CMD_LAYER_UNLOCK,
 
     CMD_MAP_CLEAR = 140,
     CMD_MAP_RESIZE,
