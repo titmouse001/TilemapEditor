@@ -1,7 +1,8 @@
 #include "Config.h"
 
 #include <SDL3/SDL.h>
-#include <cstdlib>
+#include <charconv>
+#include <map>
 
 namespace {
 
@@ -62,9 +63,93 @@ namespace {
 
     bool isSpace(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 
+    // Position of the '>' that closes the tag, skipping any inside quoted values.
+    size_t findTagEnd(const std::string& text, size_t pos) {
+        char quote = 0;
+        for (size_t i = pos + 1; i < text.size(); ++i) {
+            const char c = text[i];
+            if (quote) {
+                if (c == quote) quote = 0;
+            }
+            else if (c == '"' || c == '\'') {
+                quote = c;
+            }
+            else if (c == '>') {
+                return i;
+            }
+        }
+        return std::string::npos;
+    }
+
+    // The attributes of one element.  Each read() removes what it used, so whatever is
+    // left at the end is something we don't know about (usually a spelling mistake).
+    class Attributes {
+    public:
+        explicit Attributes(const std::string& element) : m_Element(element) {}
+
+        bool add(const std::string& key, const std::string& value) {
+            return m_Values.emplace(key, value).second;     // false = given twice
+        }
+
+        void read(const char* key, std::string& out) {
+            const auto it = m_Values.find(key);
+            if (it == m_Values.end()) return;
+            out = it->second;
+            m_Values.erase(it);
+        }
+
+        void read(const char* key, int& out) {
+            std::string text;
+            read(key, text);
+            if (text.empty()) return;
+            int value = 0;
+            const char* end = text.data() + text.size();
+            const auto result = std::from_chars(text.data(), end, value);
+            if (result.ec != std::errc() || result.ptr != end) {
+                SDL_Log("Config: <%s> %s=\"%s\" is not a whole number", m_Element.c_str(), key, text.c_str());
+                return;
+            }
+            out = value;
+        }
+
+        void read(const char* key, std::optional<int>& out) {
+            constexpr int kUnset = -1;
+            int value = kUnset;
+            read(key, value);
+            if (value != kUnset) out = value;
+        }
+
+        void read(const char* key, bool& out) {
+            int value = out ? 1 : 0;
+            read(key, value);
+            out = value != 0;
+        }
+
+        void read(const char* key, MapLayerRole& out) {
+            std::string text;
+            read(key, text);
+            if (text.empty()) return;
+            if (text == "Waypoints")        out = MapLayerRole::Waypoints;
+            else if (text == "PathCounter") out = MapLayerRole::PathCounter;
+            else SDL_Log("Config: unknown %s=\"%s\" (use Waypoints or PathCounter)", key, text.c_str());
+        }
+
+        void reportUnused() const {
+            for (const auto& entry : m_Values) {
+                SDL_Log("Config: <%s> has no setting called %s", m_Element.c_str(), entry.first.c_str());
+            }
+        }
+
+    private:
+        std::string m_Element;
+        std::map<std::string, std::string> m_Values;
+    };
+
 } // namespace
 
 bool Config::load(const std::string& path) {
+    *this = Config();
+
     std::string text = readWholeFile(path);
     if (text.empty()) {
         return false;
@@ -73,8 +158,9 @@ bool Config::load(const std::string& path) {
 
     size_t pos = 0;
     while ((pos = text.find('<', pos)) != std::string::npos) {
-        const size_t end = text.find('>', pos);
+        const size_t end = findTagEnd(text, pos);
         if (end == std::string::npos) {
+            SDL_Log("Config: a tag is never closed, the rest of the file was ignored");
             break;
         }
         parseTag(text.substr(pos + 1, end - pos - 1));
@@ -96,12 +182,12 @@ void Config::parseTag(const std::string& tag) {
     const size_t nameStart = i;
     while (i < n && !isSpace(tag[i]) && tag[i] != '/') ++i;
     const std::string element = tag.substr(nameStart, i - nameStart);
-    if (element != "integer" && element != "string") {
+    if (element == "Data") {
         return;
     }
 
-    // attributes:  Name = "x"  Value = "y"
-    std::map<std::string, std::string> attributes;
+    // attributes:  Key = "value"
+    Attributes attributes(element);
     while (i < n) {
         while (i < n && (isSpace(tag[i]) || tag[i] == '/')) ++i;
         const size_t keyStart = i;
@@ -119,38 +205,77 @@ void Config::parseTag(const std::string& tag) {
         const char quote = tag[i++];
         const size_t valueStart = i;
         while (i < n && tag[i] != quote) ++i;
-        attributes[key] = decodeEntities(tag.substr(valueStart, i - valueStart));
+        if (!attributes.add(key, decodeEntities(tag.substr(valueStart, i - valueStart)))) {
+            SDL_Log("Config: <%s> has %s twice, the whole line was ignored", element.c_str(), key.c_str());
+            return;
+        }
         if (i < n) ++i;
     }
 
-    const auto nameIt = attributes.find("Name");
-    const auto valueIt = attributes.find("Value");
-    if (nameIt == attributes.end() || valueIt == attributes.end()) {
-        return;
+    if (element == "Tiles") {
+        attributes.read("Image", m_Tiles.image);
+        attributes.read("BaseImage", m_Tiles.baseImage);
+        attributes.read("Width", m_Tiles.width);
+        attributes.read("Height", m_Tiles.height);
     }
-
-    if (element == "integer") {
-        m_Ints[nameIt->second] = std::atoi(valueIt->second.c_str());
+    else if (element == "Font") {
+        attributes.read("File", m_Font.file);
+        attributes.read("Size", m_Font.size);
+        attributes.read("UISize", m_Font.uiSize);
+    }
+    else if (element == "Map") {
+        attributes.read("Width", m_Map.width);
+        attributes.read("Height", m_Map.height);
+        attributes.read("AddLayers", m_Map.addLayers);
+    }
+    else if (element == "View") {
+        attributes.read("PickerScale", m_View.pickerScale);
+        attributes.read("MapScale", m_View.mapScale);
+        attributes.read("MapScalePercent", m_View.mapScalePercent);
+        attributes.read("WheelScrollTiles", m_View.wheelScrollTiles);
+    }
+    else if (element == "Layer") {
+        int id = 0;
+        LayerConfig layer;
+        attributes.read("ID", id);
+        attributes.read("Name", layer.name);
+        attributes.read("Role", layer.role);
+        attributes.read("Enabled", layer.enabled);
+        attributes.read("Locked", layer.locked);
+        if (id < 1 || id > Map::kMaxLayers || layer.name.empty()) {
+            SDL_Log("Config: a <Layer> needs a Name and an ID from 1 to %d, line ignored", Map::kMaxLayers);
+            return;
+        }
+        if (id == 1 && !layer.enabled) {
+            SDL_Log("Config: layer 1 can't be disabled");
+            layer.enabled = true;
+        }
+        if (!m_Layers[id - 1].name.empty()) {
+            SDL_Log("Config: layer ID %d is used twice, the later line wins", id);
+        }
+        m_Layers[id - 1] = layer;
     }
     else {
-        m_Strings[nameIt->second] = valueIt->second;
+        SDL_Log("Config: unknown element <%s> ignored", element.c_str());
+        return;
     }
+    attributes.reportUnused();
 }
 
-int Config::getInt(const std::string& name, int defaultValue) const {
-    const auto it = m_Ints.find(name);
-    return it != m_Ints.end() ? it->second : defaultValue;
+const LayerConfig* Config::layer(int index) const {
+    if (index < 0 || index >= (int)m_Layers.size()) {
+        return nullptr;
+    }
+    const LayerConfig& layer = m_Layers[index];
+    return (!layer.name.empty() && layer.enabled) ? &layer : nullptr;
 }
 
-std::string Config::getString(const std::string& name, const std::string& defaultValue) const {
-    const auto it = m_Strings.find(name);
-    return it != m_Strings.end() ? it->second : defaultValue;
-}
-
-bool Config::hasString(const std::string& name) const {
-    return m_Strings.find(name) != m_Strings.end();
-}
-
-std::string Config::getLayerName(int index) const {
-    return getString("Layer" + std::to_string(index + 1));
+const LayerConfig* Config::findLayer(const std::string& name) const {
+    for (int i = 0; i < (int)m_Layers.size(); ++i) {
+        const LayerConfig* config = layer(i);
+        if (config && config->name == name) {
+            return config;
+        }
+    }
+    return nullptr;
 }

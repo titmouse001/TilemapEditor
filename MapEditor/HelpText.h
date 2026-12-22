@@ -81,7 +81,7 @@ inline const std::vector<HelpLine>& getHelpText() {
                               "(tile 0 if there is no brush)." },
 
         { HelpStyle::Heading, "File menu" },
-        { HelpStyle::Bullet,  "New - asks for the size. Tick \"Add the configured layers\" to create every layer named in "
+        { HelpStyle::Bullet,  "New - asks for the size. Tick \"Add the configured layers\" to create every layer enabled in "
                               "Configuration.xml. Your choice is remembered." },
         { HelpStyle::Bullet,  "Open / Save - .map files, same format as the old SDL2 editor." },
 
@@ -96,14 +96,12 @@ inline const std::vector<HelpLine>& getHelpText() {
                               "must exist and PathCounter must not be locked. Waypoints work in groups of four, two on each side of the track." },
 
         { HelpStyle::Heading, "Configuration.xml" },
-        { HelpStyle::Bullet,  "TileImages, BaseImages - the tile pictures (ids carry on from one picture to the next)." },
-        { HelpStyle::Bullet,  "MapWidth, MapHeight - size of the map at start up." },
-        { HelpStyle::Bullet,  "Layer1 to Layer9 - layer names. Layer1Locked to Layer9Locked set to 1 to lock by default. "
-                              "Layer1Type to Layer9Type can be Waypoints or PathCounter." },
-        { HelpStyle::Bullet,  "MapScale, MapScalePercent, PickerScale - default zoom of the map and picker." },
-        { HelpStyle::Bullet,  "NewMapAddLayers - starting state of the New Map tick box." },
-        { HelpStyle::Bullet,  "WheelScrollTiles, Font, FontSize, UIFontSize - see the README." },
-
+        { HelpStyle::Bullet,  "Tiles - Image, BaseImage (ids carry on from one picture to the next), Width, Height." },
+        { HelpStyle::Bullet,  "Font - File, Size, UISize." },
+        { HelpStyle::Bullet,  "Map - Width, Height of the map at start up. AddLayers is the starting state of the New Map tick box." },
+        { HelpStyle::Bullet,  "View - PickerScale, MapScale, MapScalePercent, WheelScrollTiles." },
+        { HelpStyle::Bullet,  "Layer - one line each: ID (1 to 9), Name, Role (Waypoints or PathCounter), "
+                              "Enabled, Locked." },
         { HelpStyle::Blank,   "" },
     };
     return lines;

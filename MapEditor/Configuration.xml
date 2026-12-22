@@ -4,45 +4,23 @@
 
   <!-- Paths: if the file is not found at this exact path the editor also looks for
        the same file name next to the program and in the working directory. -->
-  <string  Name="TileImages"           Value = "e:\blocks99-fs8.png" />
-  <string  Name="BaseImages"           Value = "e:\base_icons-fs8.png" />
+  <Tiles Image="e:\blocks99-fs8.png" BaseImage="e:\base_icons-fs8.png" Width="16" Height="16" />
+  <Font  File="GOTHIC.TTF" Size="11" UISize="16" />
+  
+  <!-- note: 'AddLayers' is the starting state of the New Map tick box -->
+  <Map   Width="128" Height="128" AddLayers="1" />
 
-  <integer Name="MapWidth"   Value = "128" />
-  <integer Name="MapHeight"  Value = "128" />
+  <!-- Optional: MapScalePercent="150" overrides MapScale (25..800). -->
+  <View  PickerScale="2" MapScale="1" WheelScrollTiles="1" />
 
-  <string  Name="Layer1"           Value = "First Layer" />
-  <string  Name="Layer2"           Value = "Second Layer" />
-  <string  Name="Layer3"           Value = "Tyre Marks" />
-  <string  Name="Layer4"           Value = "Top Layer" />
-  <string  Name="Layer5"           Value = "Arrow Layer" />
-  <string  Name="Layer6"           Value = "Start Layer" />
-  <!-- Optional LayerNType values: Waypoints or PathCounter. Omit for a normal tile layer. -->
-  <string  Name="Layer7"           Value = "PathCounter" />
-  <string  Name="Layer7Type"       Value = "PathCounter" />
-  <string  Name="Layer8"           Value = "counterTemp" />
-  <string  Name="Layer8Type"       Value = "Waypoints" />
-  <string  Name="Layer9"           Value = "SPARE3" />
-
-  <!-- New in the SDL3 version (all optional) -->
-  <integer Name="PickerScale"      Value = "2" />
-  <integer Name="MapScale"         Value = "1" />
-  <!-- <integer Name="MapScalePercent" Value = "150" /> optional, overrides MapScale (25..800) -->
-  <integer Name="WheelScrollTiles" Value = "1" />
-
-  <!-- Layer locking.  A locked layer refuses every edit (draw, fill, line, waypoints, clear ...).
-       LayerNLocked = 1 locks the layer that LayerN names whenever it is created or a map is opened.
-       Locks are not stored in .map files.  K toggles the lock of the current layer in the editor. -->
-  <integer Name="Layer1Locked"     Value = "0" />
-  <integer Name="Layer2Locked"     Value = "0" />
-  <integer Name="Layer3Locked"     Value = "0" />
-  <integer Name="Layer4Locked"     Value = "0" />
-  <integer Name="Layer5Locked"     Value = "0" />
-  <integer Name="Layer6Locked"     Value = "0" />
-  <integer Name="Layer7Locked"     Value = "0" />
-  <integer Name="Layer8Locked"     Value = "0" />
-  <integer Name="Layer9Locked"     Value = "0" />
-
-  <!-- Starting state of the "Add the configured layers" tick in the New Map dialog (it then remembers your choice). -->
-  <integer Name="NewMapAddLayers"  Value = "0" />
+  <Layer ID="1" Name="First Layer"  Enabled="1" Locked="0" />
+  <Layer ID="2" Name="Second Layer" Enabled="1" Locked="0" />
+  <Layer ID="3" Name="Tyre Marks"   Enabled="1" Locked="0" />
+  <Layer ID="4" Name="Top Layer"    Enabled="1" Locked="0" />
+  <Layer ID="5" Name="Arrow Layer"  Enabled="1" Locked="0" />
+  <Layer ID="6" Name="Start Layer"  Enabled="1" Locked="0" />
+  <Layer ID="7" Name="PathCounter"  Enabled="1" Locked="0" Role="PathCounter"/>
+  <Layer ID="8" Name="counterTemp"  Enabled="1" Locked="0" Role="Waypoints" />
+  <Layer ID="9" Name="SPARE3"       Enabled="1" Locked="0" />
 
 </Data>

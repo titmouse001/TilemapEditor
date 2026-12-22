@@ -136,13 +136,14 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
     if (!m_Config.load(resolvePath(m_ConfigPath))) {
         SDL_Log("No configuration file found (%s), using defaults", m_ConfigPath.c_str());
     }
-    m_PickerScale = std::max(1, m_Config.getInt("PickerScale", 2)) * 1.0f;
-    m_MapScale = std::max(1, m_Config.getInt("MapScale", 1)) * 1.0f;
-    // optional finer control, e.g. 150 = 150%
-    m_MapScale = std::clamp(m_Config.getInt("MapScalePercent", (int)(m_MapScale * 100)), 25, 800) / 100.0f;
+    const ViewConfig& view = m_Config.view();
+    m_PickerScale = std::max(1, view.pickerScale) * 1.0f;
+    // MapScalePercent is the optional finer control, e.g. 150 = 150%
+    const int percent = view.mapScalePercent.value_or(std::max(1, view.mapScale) * 100);
+    m_MapScale = std::clamp(percent, 25, 800) / 100.0f;
     m_DefaultMapScale = m_MapScale;
-    m_WheelTiles = std::max(1, m_Config.getInt("WheelScrollTiles", 1));
-    m_NewMapAddLayers = m_Config.getInt("NewMapAddLayers", 0) != 0;
+    m_WheelTiles = std::max(1, view.wheelScrollTiles);
+    m_NewMapAddLayers = m_Config.map().addLayers;
 
     // ---- window ----
     if (!SDL_CreateWindowAndRenderer(title, appWidth, appHeight, SDL_WINDOW_RESIZABLE, &m_Window, &m_Renderer)) {
@@ -159,29 +160,28 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
     }
 
     // ---- fonts ----
-    const std::string fontPath = resolvePath(m_Config.getString("Font", "GOTHIC.TTF"));
+    const std::string fontPath = resolvePath(m_Config.font().file);
     m_FontPath = fontPath;
-    m_UIFontSize = (float)m_Config.getInt("UIFontSize", 16);
+    m_UIFontSize = (float)m_Config.font().uiSize;
     if (!m_Text.init(m_Renderer, fontPath, m_UIFontSize) ||
-        !m_SmallText.init(m_Renderer, fontPath, (float)m_Config.getInt("FontSize", 11))) {
+        !m_SmallText.init(m_Renderer, fontPath, (float)m_Config.font().size)) {
         showMessage("Map Editor", "Could not load the font '" + fontPath + "'.", true);
         return false;
     }
 
     // ---- tiles: TileImages followed by the optional BaseImages ----
-    const int tileW = std::max(1, m_Config.getInt("TileWidth", 16));
-    const int tileH = std::max(1, m_Config.getInt("TileHeight", 16));
+    const TileConfig& tiles = m_Config.tiles();
+    const int tileW = std::max(1, tiles.width);
+    const int tileH = std::max(1, tiles.height);
     m_TileSet = std::make_unique<TileSet>(tileW, tileH);
 
-    const std::string tileImages = m_Config.getString("TileImages", "blocks99-fs8.png");
-    if (!m_TileSet->addImage(m_Renderer, resolvePath(tileImages))) {
-        showMessage("Map Editor", "Could not load the tile image:\n" + tileImages + "\n\n" + SDL_GetError() +
-                    "\n\nSet TileImages in Configuration.xml.", true);
+    if (!m_TileSet->addImage(m_Renderer, resolvePath(tiles.image))) {
+        showMessage("Map Editor", "Could not load the tile image:\n" + tiles.image + "\n\n" + SDL_GetError() +
+                    "\n\nSet <Tiles Image=...> in Configuration.xml.", true);
         return false;
     }
-    const std::string baseImages = m_Config.getString("BaseImages", "");
-    if (!baseImages.empty() && !m_TileSet->addImage(m_Renderer, resolvePath(baseImages))) {
-        SDL_Log("Base images '%s' could not be loaded, carrying on without them", baseImages.c_str());
+    if (!tiles.baseImage.empty() && !m_TileSet->addImage(m_Renderer, resolvePath(tiles.baseImage))) {
+        SDL_Log("Base images '%s' could not be loaded, carrying on without them", tiles.baseImage.c_str());
     }
 
     // Every id past the last real tile is a waypoint.
@@ -189,14 +189,12 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
     m_Waypoints.counter = m_Waypoints.baseValue;
 
     // ---- map ----
-    const int mapW = std::clamp(m_Config.getInt("MapWidth", 128), 1, InputDialog::kMaxValue);
-    const int mapH = std::clamp(m_Config.getInt("MapHeight", 128), 1, InputDialog::kMaxValue);
+    const int mapW = std::clamp(m_Config.map().width, 1, InputDialog::kMaxValue);
+    const int mapH = std::clamp(m_Config.map().height, 1, InputDialog::kMaxValue);
     m_Map = std::make_unique<Map>();
     m_Map->setListener(&m_Undo);
-    std::string firstName = m_Config.getLayerName(0);
-    MapDataLayer& firstLayer = *m_Map->addLayer(firstName.empty() ? "Layer1" : firstName, m_TileSet.get(), mapW, mapH);
-    applyConfiguredLayerRole(firstLayer);
-    applyConfiguredLock(firstLayer);
+    const LayerConfig* first = m_Config.layer(0);
+    applyLayerConfig(*m_Map->addLayer(first ? first->name : "Layer1", m_TileSet.get(), mapW, mapH));
 
     // ---- views ----
     m_PickerColumns = m_TileSet->m_TileCols;
@@ -886,17 +884,16 @@ void Manager::addLayer() {
     std::string name;
     for (int i = 0; i < Map::kMaxLayers && name.empty(); ++i) {
         const int index = (m_Map->layerCount() + i) % Map::kMaxLayers;
-        const std::string candidate = m_Config.getLayerName(index);
-        if (!candidate.empty() && !m_Map->findLayer(candidate)) {
-            name = candidate;
+        const LayerConfig* candidate = m_Config.layer(index);
+        if (candidate && !m_Map->findLayer(candidate->name)) {
+            name = candidate->name;
         }
     }
     if (name.empty()) {
         name = "Layer" + std::to_string(m_Map->layerCount() + 1);
     }
     MapDataLayer& layer = *m_Map->addLayer(name, m_TileSet.get(), m_Map->getWidth(), m_Map->getHeight());
-    applyConfiguredLayerRole(layer);
-    applyConfiguredLock(layer);
+    applyLayerConfig(layer);
     m_Map->currentLayer = m_Map->layerCount() - 1;
     syncMenu();
     updateTitle();
@@ -961,23 +958,19 @@ void Manager::fillEdge() {
     layer->fillEdge(value);
 }
 
-// With addConfiguredLayers every layer named in Configuration.xml (Layer1..Layer9) is created up front.
+// With addConfiguredLayers every enabled <Layer> in Configuration.xml is created up front.
 void Manager::createNewMap(int w, int h, bool addConfiguredLayers) {
     m_Undo.clear();
     m_Map->layers.clear();
     m_Map->currentLayer = 0;
-    const std::string first = m_Config.getLayerName(0);
-    MapDataLayer& firstLayer = *m_Map->addLayer(first.empty() ? "Layer1" : first, m_TileSet.get(), w, h);
-    applyConfiguredLayerRole(firstLayer);
-    applyConfiguredLock(firstLayer);
+    const LayerConfig* first = m_Config.layer(0);
+    applyLayerConfig(*m_Map->addLayer(first ? first->name : "Layer1", m_TileSet.get(), w, h));
 
     if (addConfiguredLayers) {
         for (int i = 1; i < Map::kMaxLayers; ++i) {
-            const std::string name = m_Config.getLayerName(i);
-            if (!name.empty() && !m_Map->findLayer(name)) {
-                MapDataLayer& layer = *m_Map->addLayer(name, m_TileSet.get(), w, h);
-                applyConfiguredLayerRole(layer);
-                applyConfiguredLock(layer);
+            const LayerConfig* config = m_Config.layer(i);
+            if (config && !m_Map->findLayer(config->name)) {
+                applyLayerConfig(*m_Map->addLayer(config->name, m_TileSet.get(), w, h));
             }
         }
     }
@@ -993,43 +986,22 @@ void Manager::createNewMap(int w, int h, bool addConfiguredLayers) {
 
 // ---- layer locking ----
 
-// How many layers Configuration.xml names (at most 9).
+// How many layers Configuration.xml enables (at least 1, the first layer always exists).
 int Manager::configuredLayerCount() const {
     int count = 0;
     for (int i = 0; i < Map::kMaxLayers; ++i) {
-        if (!m_Config.getLayerName(i).empty()) count++;
+        if (m_Config.layer(i)) count++;
     }
     return std::max(count, 1);
 }
 
-// <integer Name="Layer3Locked" Value="1" /> locks the layer that Layer3 names whenever it is
-// created or loaded.  (Locks are not stored in .map files.)
-void Manager::applyConfiguredLock(MapDataLayer& layer) {
-    for (int i = 0; i < Map::kMaxLayers; ++i) {
-        if (!m_Config.getLayerName(i).empty() && m_Config.getLayerName(i) == layer.name &&
-            m_Config.getInt("Layer" + std::to_string(i + 1) + "Locked", 0) != 0) {
-            layer.locked = true;
-        }
-    }
-}
-
-void Manager::applyConfiguredLayerRole(MapDataLayer& layer) {
-    // Roles are configured against Layer1..Layer9, then attached to the actual
-    // layer by its configured name. Unconfigured layers remain normal layers.
-    layer.role = MapLayerRole::Normal;
-    for (int i = 0; i < Map::kMaxLayers; ++i) {
-        if (m_Config.getLayerName(i) != layer.name) {
-            continue;
-        }
-
-        const std::string type = m_Config.getString("Layer" + std::to_string(i + 1) + "Type");
-        if (type == "Waypoints") {
-            layer.role = MapLayerRole::Waypoints;
-        }
-        else if (type == "PathCounter") {
-            layer.role = MapLayerRole::PathCounter;
-        }
-        break;
+// Gives a new or loaded layer the role and lock of the <Layer> line with the same name.
+// Neither is stored in .map files.  Layers without a line stay normal and unlocked.
+void Manager::applyLayerConfig(MapDataLayer& layer) {
+    const LayerConfig* config = m_Config.findLayer(layer.name);
+    layer.role = config ? config->role : MapLayerRole::Normal;
+    if (config && config->locked) {
+        layer.locked = true;
     }
 }
 
@@ -1134,6 +1106,7 @@ void Manager::showSaveDialog() {
                            m_CurrentFile.empty() ? nullptr : m_CurrentFile.c_str());
 }
 
+// onFileDialogResult: called from a onFileDialogResult(*e) handleEvent
 void Manager::onFileDialogResult(const SDL_Event& e) {
     m_FileDialogBusy = false;
     char* path = (char*)e.user.data1;
@@ -1180,8 +1153,7 @@ bool Manager::loadFromFile(const std::string& path) {
     m_Map->setListener(&m_Undo);
     m_Map->currentLayer = 0;
     for (auto& layer : m_Map->layers) {
-        applyConfiguredLayerRole(*layer); // roles come from Configuration.xml, not the .map file
-        applyConfiguredLock(*layer);      // lock state is not stored in the file
+        applyLayerConfig(*layer);   // role and lock come from Configuration.xml, not the .map file
     }
     m_Map->name = fileNameOnly(path);
     m_CurrentFile = path;

@@ -99,8 +99,7 @@ private:
     // layer locking
     bool isEditable(MapDataLayer* layer);          // false (plus a status message) when the layer is locked
     void setLayerLocked(bool locked);
-    void applyConfiguredLock(MapDataLayer& layer); // LayerNLocked from Configuration.xml
-    void applyConfiguredLayerRole(MapDataLayer& layer); // LayerNType from Configuration.xml
+    void applyLayerConfig(MapDataLayer& layer);    // role and lock from its <Layer> line
     int configuredLayerCount() const;
     void showStatus(const std::string& message);
     void finishCut();
