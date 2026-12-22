@@ -35,7 +35,6 @@ namespace Waypoints {
     // Highest waypoint id on the layer, or -1 if it has none.
     int highestId(const MapDataLayer& layer, int baseValue);
 
-    // 'T' - walk the waypoint outline in 'source' and write the saw tooth "distance"
-    // numbers into 'target'.
+    // 'T' - walk the waypoint outline filling with a incrementing numbers
     void fillPathCounter(const MapDataLayer& source, MapDataLayer& target, int baseValue);
 }

@@ -133,8 +133,8 @@ namespace Waypoints {
         if (!state.enabled() || layer.locked || !layer.inBounds(x, y)) {
             return false;
         }
-        if (layer.get(x, y) != 1) {          // only onto the transparent block
-            return false;
+        if (layer.get(x, y) != 1) {        // only use if it's the dedicated transparent block
+            return false;  // we already have a waypoint in that spot
         }
         layer.set(x, y, state.counter);
         state.counter++;

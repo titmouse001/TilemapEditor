@@ -79,11 +79,12 @@ public:
             }
         }
 
+        // picker window: highlight left & right selections
         drawSelection(renderer, m_SelectionLeft, 255, 255, 0);
         drawSelection(renderer, m_SelectionRight, 0, 220, 255);
 
         SDL_SetRenderClipRect(renderer, nullptr);
-        m_Frame->renderBorder(renderer);
+     // m_Frame->renderBorder(renderer);
     }
 
     void beginMarkingArea(int mouseX, int mouseY) {

@@ -67,14 +67,14 @@ std::string Manager::resolvePath(const std::string& name) const {
     return name;
 }
 
-SDL_Texture* Manager::createChecker(int pattern) {
-    SDL_Surface* surface = SDL_CreateSurface(pattern * 2, pattern * 2, SDL_PIXELFORMAT_RGBA32);
+SDL_Texture* Manager::createChecker(int scale) {
+    SDL_Surface* surface = SDL_CreateSurface(scale * 2, scale * 2, SDL_PIXELFORMAT_RGBA32);
     if (!surface) return nullptr;
     const Uint32 dark = SDL_MapSurfaceRGBA(surface, 0x66, 0x66, 0x66, 0xff);
     const Uint32 light = SDL_MapSurfaceRGBA(surface, 0x99, 0x99, 0x99, 0xff);
     for (int y = 0; y < 2; ++y) {
         for (int x = 0; x < 2; ++x) {
-            const SDL_Rect r = { x * pattern, y * pattern, pattern, pattern };
+            const SDL_Rect r = { x * scale, y * scale, scale, scale };
             SDL_FillSurfaceRect(surface, &r, ((x ^ y) & 1) ? light : dark);
         }
     }
@@ -424,9 +424,9 @@ void Manager::onKeyDown(const SDL_Event& e) {
             m_TilePickerView->clearSelection(false);
         }
         break;
-    case SDLK_W: waypointCommand(0); break;
-    case SDLK_E: waypointCommand(1); break;
-    case SDLK_T: fillPathCounter(); break;
+    case SDLK_W: waypointCommand(0); break;         // place new
+    case SDLK_E: waypointCommand(1); break;         // move existing
+    case SDLK_T: fillPathCounter(); break;          // create increment count path
     case SDLK_F1: executeCommand(CMD_HELP_HELP); break;
     case SDLK_F11:
         SDL_SetWindowFullscreen(m_Window, !(SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN));
@@ -1050,7 +1050,7 @@ void Manager::resizeMap(int w, int h) {
 void Manager::recalcWaypointCounter() {
     int highest = -1;
     for (const auto& layer : m_Map->layers) {
-        highest = std::max(highest, Waypoints::highestId(*layer, m_Waypoints.baseValue));
+        highest = std::max(highest, Waypoints::highestId(*layer, m_Waypoints.baseValue)) ;
     }
     m_Waypoints.counter = highest >= 0 ? highest + 1 : m_Waypoints.baseValue;
     m_Waypoints.toMove = 0;

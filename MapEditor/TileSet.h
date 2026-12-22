@@ -111,4 +111,15 @@ public:
         const SDL_FRect src = tile.getSrcRect();
         SDL_RenderTexture(renderer, m_Atlases[tile.m_Atlas].texture, &src, &dst);
     }
+    void renderTileUnsafe(SDL_Renderer* renderer, int id, const SDL_FRect& dst) const {
+        //if (m_Tiles.empty() || id < 0) {
+        //    return;
+        //}
+        //if (id >= (int)m_Tiles.size()) {
+        //    id = 0;
+        //}
+        const Tile& tile = m_Tiles[id];
+        const SDL_FRect& src = tile.getSrcRect();
+        SDL_RenderTexture(renderer, m_Atlases[tile.m_Atlas].texture, &src, &dst);
+    }
 };

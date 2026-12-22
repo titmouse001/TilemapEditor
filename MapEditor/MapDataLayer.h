@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "TileSet.h"
+#include "DataTypes.h"
 
 class MapDataLayer;
 
@@ -49,6 +50,10 @@ public:
     // Returns -1 for anything outside the layer.
     int get(int x, int y) const {
         return inBounds(x, y) ? tileIDs[x + (size_t)y * gridWidth] : -1;
+    }
+
+    uint32 getUnsafe(int x, int y) const {
+        return tileIDs[x + (size_t)y * gridWidth];
     }
 
     // Writes are silently ignored outside the layer (which is what makes pasting a brush that

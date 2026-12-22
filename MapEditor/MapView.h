@@ -161,7 +161,7 @@ private:
     void drawTile(SDL_Renderer* renderer, TileSet* tileset, int id, const SDL_FRect& dst) const {
         const int base = waypointBase();
         if (base > 0 && id >= base) {
-            id = 2;
+            id = 2;  // solid black tile
         }
         tileset->renderTile(renderer, id, dst);
     }
@@ -178,7 +178,7 @@ private:
         visibleCellRange(x0, y0, x1, y1, layer);
 
         const int base = waypointBase();
-        std::map<int, SDL_FRect> waypoints;      // number -> screen rectangle
+        std::map<int, SDL_FRect> waypoints;     // need in order
 
         for (int y = y0; y < y1; ++y) {
             for (int x = x0; x < x1; ++x) {
