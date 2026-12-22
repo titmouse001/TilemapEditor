@@ -38,6 +38,13 @@ public:
         return nullptr;
     }
 
+    MapDataLayer* findLayer(MapLayerRole role) const {
+        for (const auto& layer : layers) {
+            if (layer->role == role) return layer.get();
+        }
+        return nullptr;
+    }
+
     // Layer 0 is cleared with tile 0, every layer above it with tile 1
     // (the "transparent" block) so the layers underneath show through.
     MapDataLayer* addLayer(const std::string& layerName, TileSet* tileset, int w, int h) {

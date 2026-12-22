@@ -100,6 +100,7 @@ private:
     bool isEditable(MapDataLayer* layer);          // false (plus a status message) when the layer is locked
     void setLayerLocked(bool locked);
     void applyConfiguredLock(MapDataLayer& layer); // LayerNLocked from Configuration.xml
+    void applyConfiguredLayerRole(MapDataLayer& layer); // LayerNType from Configuration.xml
     int configuredLayerCount() const;
     void showStatus(const std::string& message);
     void finishCut();
@@ -182,8 +183,6 @@ private:
     float m_MapScale = 1.0f;
     float m_DefaultMapScale = 1.0f;   // what 'Reset Zoom' goes back to
     int m_WheelTiles = 1;
-    std::string m_PathCounterLayer = "PathCounter";
-    std::string m_WaypointLayer = "counterTemp";
 
     // mouse
     float m_MouseX = 0, m_MouseY = 0;

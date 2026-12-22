@@ -142,8 +142,6 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
     m_MapScale = std::clamp(m_Config.getInt("MapScalePercent", (int)(m_MapScale * 100)), 25, 800) / 100.0f;
     m_DefaultMapScale = m_MapScale;
     m_WheelTiles = std::max(1, m_Config.getInt("WheelScrollTiles", 1));
-    m_PathCounterLayer = m_Config.getString("PathCounterLayer", m_PathCounterLayer);
-    m_WaypointLayer = m_Config.getString("WayPointLayer", m_WaypointLayer);
     m_NewMapAddLayers = m_Config.getInt("NewMapAddLayers", 0) != 0;
 
     // ---- window ----
@@ -196,13 +194,14 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
     m_Map = std::make_unique<Map>();
     m_Map->setListener(&m_Undo);
     std::string firstName = m_Config.getLayerName(0);
-    applyConfiguredLock(*m_Map->addLayer(firstName.empty() ? "Layer1" : firstName, m_TileSet.get(), mapW, mapH));
+    MapDataLayer& firstLayer = *m_Map->addLayer(firstName.empty() ? "Layer1" : firstName, m_TileSet.get(), mapW, mapH);
+    applyConfiguredLayerRole(firstLayer);
+    applyConfiguredLock(firstLayer);
 
     // ---- views ----
     m_PickerColumns = m_TileSet->m_TileCols;
     m_TilePickerView = std::make_unique<TilesetView>(m_TileSet.get(), 0, 0, 100, 100, false, m_PickerScale);
     m_MapView = std::make_unique<MapView>(m_Map.get(), 0, 0, 100, 100, false, m_MapScale);
-    m_MapView->m_PathCounterLayer = m_PathCounterLayer;
     m_MapView->m_Waypoints = &m_Waypoints;
 
     WinMenu::create(m_Window, m_CommandEvent, m_MenuEvent);
@@ -895,7 +894,9 @@ void Manager::addLayer() {
     if (name.empty()) {
         name = "Layer" + std::to_string(m_Map->layerCount() + 1);
     }
-    applyConfiguredLock(*m_Map->addLayer(name, m_TileSet.get(), m_Map->getWidth(), m_Map->getHeight()));
+    MapDataLayer& layer = *m_Map->addLayer(name, m_TileSet.get(), m_Map->getWidth(), m_Map->getHeight());
+    applyConfiguredLayerRole(layer);
+    applyConfiguredLock(layer);
     m_Map->currentLayer = m_Map->layerCount() - 1;
     syncMenu();
     updateTitle();
@@ -966,13 +967,17 @@ void Manager::createNewMap(int w, int h, bool addConfiguredLayers) {
     m_Map->layers.clear();
     m_Map->currentLayer = 0;
     const std::string first = m_Config.getLayerName(0);
-    applyConfiguredLock(*m_Map->addLayer(first.empty() ? "Layer1" : first, m_TileSet.get(), w, h));
+    MapDataLayer& firstLayer = *m_Map->addLayer(first.empty() ? "Layer1" : first, m_TileSet.get(), w, h);
+    applyConfiguredLayerRole(firstLayer);
+    applyConfiguredLock(firstLayer);
 
     if (addConfiguredLayers) {
         for (int i = 1; i < Map::kMaxLayers; ++i) {
             const std::string name = m_Config.getLayerName(i);
             if (!name.empty() && !m_Map->findLayer(name)) {
-                applyConfiguredLock(*m_Map->addLayer(name, m_TileSet.get(), w, h));
+                MapDataLayer& layer = *m_Map->addLayer(name, m_TileSet.get(), w, h);
+                applyConfiguredLayerRole(layer);
+                applyConfiguredLock(layer);
             }
         }
     }
@@ -1005,6 +1010,26 @@ void Manager::applyConfiguredLock(MapDataLayer& layer) {
             m_Config.getInt("Layer" + std::to_string(i + 1) + "Locked", 0) != 0) {
             layer.locked = true;
         }
+    }
+}
+
+void Manager::applyConfiguredLayerRole(MapDataLayer& layer) {
+    // Roles are configured against Layer1..Layer9, then attached to the actual
+    // layer by its configured name. Unconfigured layers remain normal layers.
+    layer.role = MapLayerRole::Normal;
+    for (int i = 0; i < Map::kMaxLayers; ++i) {
+        if (m_Config.getLayerName(i) != layer.name) {
+            continue;
+        }
+
+        const std::string type = m_Config.getString("Layer" + std::to_string(i + 1) + "Type");
+        if (type == "Waypoints") {
+            layer.role = MapLayerRole::Waypoints;
+        }
+        else if (type == "PathCounter") {
+            layer.role = MapLayerRole::PathCounter;
+        }
+        break;
     }
 }
 
@@ -1050,7 +1075,9 @@ void Manager::resizeMap(int w, int h) {
 void Manager::recalcWaypointCounter() {
     int highest = -1;
     for (const auto& layer : m_Map->layers) {
-        highest = std::max(highest, Waypoints::highestId(*layer, m_Waypoints.baseValue)) ;
+        if (layer->role == MapLayerRole::Waypoints) {
+            highest = std::max(highest, Waypoints::highestId(*layer, m_Waypoints.baseValue));
+        }
     }
     m_Waypoints.counter = highest >= 0 ? highest + 1 : m_Waypoints.baseValue;
     m_Waypoints.toMove = 0;
@@ -1062,6 +1089,10 @@ void Manager::waypointCommand(int which) {
     }
     const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
     MapDataLayer* layer = m_Map->current();
+    if (!layer || layer->role != MapLayerRole::Waypoints) {
+        showStatus("Select the layer configured as Waypoints first");
+        return;
+    }
     if (!isEditable(layer)) {
         return;
     }
@@ -1071,11 +1102,11 @@ void Manager::waypointCommand(int which) {
 }
 
 void Manager::fillPathCounter() {
-    MapDataLayer* source = m_Map->findLayer(m_WaypointLayer);
-    MapDataLayer* target = m_Map->findLayer(m_PathCounterLayer);
+    MapDataLayer* source = m_Map->findLayer(MapLayerRole::Waypoints);
+    MapDataLayer* target = m_Map->findLayer(MapLayerRole::PathCounter);
     if (!source || !target) {
         showMessage("Path counter",
-            "This needs two layers:\n  waypoints in '" + m_WaypointLayer + "'\n  the counter in '" + m_PathCounterLayer + "'", true);
+            "Configure one layer as Waypoints and another as PathCounter in Configuration.xml.", true);
         return;
     }
     if (!isEditable(target)) {
@@ -1148,7 +1179,10 @@ bool Manager::loadFromFile(const std::string& path) {
     *m_Map = std::move(loaded);
     m_Map->setListener(&m_Undo);
     m_Map->currentLayer = 0;
-    for (auto& layer : m_Map->layers) applyConfiguredLock(*layer);   // lock state is not stored in the file
+    for (auto& layer : m_Map->layers) {
+        applyConfiguredLayerRole(*layer); // roles come from Configuration.xml, not the .map file
+        applyConfiguredLock(*layer);      // lock state is not stored in the file
+    }
     m_Map->name = fileNameOnly(path);
     m_CurrentFile = path;
     m_MapView->m_Frame->scrollOffset = { sx, sy };

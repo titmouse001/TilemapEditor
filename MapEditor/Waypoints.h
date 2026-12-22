@@ -29,8 +29,12 @@ namespace Waypoints {
     // 'E' - pick a waypoint up, press 'E' again somewhere else to put it down.
     bool relocate(MapDataLayer& layer, int x, int y, WaypointState& state);
 
-    // Collects every waypoint on the layer:  waypoint number -> cell.
+    // Collects waypoints in sequence order: waypoint number -> cell.
     std::map<int, SDL_Point> collect(const MapDataLayer& layer, int baseValue);
+
+    // Same collection restricted to the cell rectangle [x0, x1) x [y0, y1).
+    std::map<int, SDL_Point> collect(const MapDataLayer& layer, int baseValue,
+                                     int x0, int y0, int x1, int y1);
 
     // Highest waypoint id on the layer, or -1 if it has none.
     int highestId(const MapDataLayer& layer, int baseValue);

@@ -16,8 +16,11 @@
   <string  Name="Layer4"           Value = "Top Layer" />
   <string  Name="Layer5"           Value = "Arrow Layer" />
   <string  Name="Layer6"           Value = "Start Layer" />
+  <!-- Optional LayerNType values: Waypoints or PathCounter. Omit for a normal tile layer. -->
   <string  Name="Layer7"           Value = "PathCounter" />
+  <string  Name="Layer7Type"       Value = "PathCounter" />
   <string  Name="Layer8"           Value = "counterTemp" />
+  <string  Name="Layer8Type"       Value = "Waypoints" />
   <string  Name="Layer9"           Value = "SPARE3" />
 
   <!-- New in the SDL3 version (all optional) -->
@@ -25,8 +28,6 @@
   <integer Name="MapScale"         Value = "1" />
   <!-- <integer Name="MapScalePercent" Value = "150" /> optional, overrides MapScale (25..800) -->
   <integer Name="WheelScrollTiles" Value = "1" />
-  <string  Name="PathCounterLayer" Value = "PathCounter" />
-  <string  Name="WayPointLayer"    Value = "counterTemp" />
 
   <!-- Layer locking.  A locked layer refuses every edit (draw, fill, line, waypoints, clear ...).
        LayerNLocked = 1 locks the layer that LayerN names whenever it is created or a map is opened.

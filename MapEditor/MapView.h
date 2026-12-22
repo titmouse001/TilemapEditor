@@ -22,8 +22,6 @@ public:
     Map* m_Map = nullptr;
     std::unique_ptr<ViewFrame> m_Frame;
 
-    // layer name that is shown as numbers instead of tiles (the path counter layer)
-    std::string m_PathCounterLayer;
     const WaypointState* m_Waypoints = nullptr;
 
     // cells (map coordinates) that are greyed out while a brush is being cut from the map
@@ -93,14 +91,37 @@ public:
         const SDL_Rect clip = m_Frame->clipRect();
         SDL_SetRenderClipRect(renderer, &clip);
 
+        // Collect waypoint positions
+        std::map<int, SDL_FRect> waypoints;
+        const int base = waypointBase();
+        if (base > 0) {
+            for (const auto& layer : m_Map->layers) {
+                if (!layer->visible || layer->role != MapLayerRole::Waypoints) {
+                    continue;
+                }
+
+                int x0, y0, x1, y1;
+                visibleCellRange(x0, y0, x1, y1, *layer);
+                for (const auto& entry : Waypoints::collect(*layer, base, x0, y0, x1, y1)) {
+                    const SDL_Point cell = entry.second;
+                    waypoints[entry.first] = cellToScreen(cell.x, cell.y);
+                }
+            }
+        }
+
         for (const auto& layer : m_Map->layers) {
             if (!layer->visible) continue;
-            if (!m_PathCounterLayer.empty() && layer->name == m_PathCounterLayer) {
+            if (layer->role == MapLayerRole::PathCounter) {
                 renderPathCounterLayer(renderer, text, *layer);
             }
             else {
-                renderTileLayer(renderer, text, *layer);
+                renderTileLayer(renderer, *layer);
             }
+        }
+
+        // Draw the editor-only waypoint overlay once, above all map layers.
+        if (!waypoints.empty()) {
+            renderWaypoints(renderer, text, waypoints);
         }
 
         if (m_HasHighlight) {
@@ -173,30 +194,20 @@ private:
         y1 = std::min(layer.getHeight(), y0 + (int)std::ceil(m_Frame->area.h / tilePixelsH()) + 1);
     }
 
-    void renderTileLayer(SDL_Renderer* renderer, TextRenderer& text, const MapDataLayer& layer) {
+    void renderTileLayer(SDL_Renderer* renderer, const MapDataLayer& layer) {
         int x0, y0, x1, y1;
         visibleCellRange(x0, y0, x1, y1, layer);
-
-        const int base = waypointBase();
-        std::map<int, SDL_FRect> waypoints;     // need in order
 
         for (int y = y0; y < y1; ++y) {
             for (int x = x0; x < x1; ++x) {
                 const int id = layer.get(x, y);
-                
+
                 // Skip empty and 1=transparent cells.
                 if (id < 0 || id == 1) continue;
 
                 const SDL_FRect dst = cellToScreen(x, y);
-                if (base > 0 && id >= base) {
-                    waypoints[id - base] = dst;
-                }
                 drawTile(renderer, layer.m_TileSet, id, dst);
             }
-        }
-
-        if (!waypoints.empty()) {
-            renderWaypoints(renderer, text, waypoints);
         }
     }
 

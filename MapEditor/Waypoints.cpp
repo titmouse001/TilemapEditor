@@ -1,5 +1,6 @@
 #include "Waypoints.h"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -165,12 +166,24 @@ namespace Waypoints {
     }
 
     std::map<int, SDL_Point> collect(const MapDataLayer& layer, int baseValue) {
+        return collect(layer, baseValue, 0, 0, layer.getWidth(), layer.getHeight());
+    }
+
+    std::map<int, SDL_Point> collect(const MapDataLayer& layer, int baseValue,
+                                     int x0, int y0, int x1, int y1) {
         std::map<int, SDL_Point> found;
         if (baseValue <= 0) {
             return found;
         }
-        for (int y = 0; y < layer.getHeight(); ++y) {
-            for (int x = 0; x < layer.getWidth(); ++x) {
+
+        // Keep the requested rectangle inside the layer.
+        x0 = std::clamp(x0, 0, layer.getWidth());
+        y0 = std::clamp(y0, 0, layer.getHeight());
+        x1 = std::clamp(x1, 0, layer.getWidth());
+        y1 = std::clamp(y1, 0, layer.getHeight());
+
+        for (int y = y0; y < y1; ++y) {
+            for (int x = x0; x < x1; ++x) {
                 const int id = layer.get(x, y);
                 if (id >= baseValue) {
                     found[id - baseValue] = { x, y };
