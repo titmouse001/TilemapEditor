@@ -281,6 +281,10 @@ void Config::parseTag(const std::string& tag) {
         attributes.read("Key", m_Pan.key);
         attributes.read("Button", m_Pan.button);
     }
+    else if (element == "HitView") {
+        attributes.read("AlphaMin", m_HitView.alphaMin);
+        attributes.read("AlphaMax", m_HitView.alphaMax);
+    }
     else if (element == "Font") {
         attributes.read("File", m_Font.file);
         attributes.read("Size", m_Font.size);

@@ -6,10 +6,11 @@
 
 // What the loaded hit map says about each art tile.  Display only.
 struct HitOverlay {
-    enum Mode { Off, Colours, Numbers };
+    enum Mode { Off, Colours, Shaded };
     struct Mark {
         int tile = 1;                   // hit tile id, 1 = not marked
         SDL_Color colour = { 0, 0, 0, 0 };
+        Uint8 shade = 128;              // alpha in Shaded mode, grows with the number
     };
 
     Mode mode = Off;

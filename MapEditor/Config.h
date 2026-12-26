@@ -60,6 +60,12 @@ struct PanConfig {
     std::string button = "Right";               // Right, Middle or Left
 };
 
+// Shaded hit view: alpha of the lowest and highest number in a set.
+struct HitViewConfig {
+    int alphaMin = 60;
+    int alphaMax = 200;
+};
+
 struct FontConfig {
     std::string file = "GOTHIC.TTF";
     int size = 11;                              // numbers drawn on the map
@@ -98,6 +104,7 @@ public:
     const HitMapConfig& hitMap() const { return m_HitMap; }
     const AnimConfig& anim() const { return m_Anim; }
     const PanConfig& pan() const { return m_Pan; }
+    const HitViewConfig& hitView() const { return m_HitView; }
     const FontConfig& font() const { return m_Font; }
     const MapConfig&  map() const { return m_Map; }
     const ViewConfig& view() const { return m_View; }
@@ -115,6 +122,7 @@ private:
     HitMapConfig m_HitMap;
     AnimConfig m_Anim;
     PanConfig m_Pan;
+    HitViewConfig m_HitView;
     FontConfig m_Font;
     MapConfig  m_Map;
     ViewConfig m_View;

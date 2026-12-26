@@ -839,7 +839,7 @@ void Manager::executeCommand(int command) {
     case CMD_ANIM_LOAD:   showAnimDialog(); break;
     case CMD_HITS_OFF:
     case CMD_HITS_COLOURS:
-    case CMD_HITS_NUMBERS:
+    case CMD_HITS_SHADED:
         setHitMode((HitOverlay::Mode)(command - CMD_HITS_OFF));
         break;
     case CMD_ANIM_PLAY:
@@ -1156,7 +1156,7 @@ void Manager::setHitMode(HitOverlay::Mode mode) {
         return;
     }
     m_Hits.mode = mode;
-    static const char* names[] = { "off", "colours", "colours + numbers" };
+    static const char* names[] = { "off", "colours", "shaded by number" };
     showStatus(std::string("Hits: ") + names[mode]);
     syncMenu();
 }
@@ -1170,11 +1170,18 @@ void Manager::readHits(const MapDataLayer& tiles, const MapDataLayer& hit) {
         if (art < 0 || art >= m_ImageTileCount || art == 1 || mark == 1 || m_Hits.marks[art].tile != 1) continue;
 
         SDL_Color colour = { 255, 0, 255, 128 };    // magenta: not a generated tile
+        int shade = 128;
         for (const NamedSet& set : m_NamedSets) {
-            if (mark >= set.firstId && mark < set.firstId + set.count) colour = set.colour;
+            const int step = mark - set.firstId;
+            if (step < 0 || step >= set.count) continue;
+            colour = set.colour;
+            // spread the set's whole range evenly from AlphaMin to AlphaMax
+            const HitViewConfig& view = m_Config.hitView();
+            const float t = set.count > 1 ? step / float(set.count - 1) : 1.0f;
+            shade = std::clamp((int)std::lround(view.alphaMin + (view.alphaMax - view.alphaMin) * t), 0, 255);
         }
         colour.a = std::min<Uint8>(colour.a, 128);  // the art must stay visible
-        m_Hits.marks[art] = { mark, colour };
+        m_Hits.marks[art] = { mark, colour, (Uint8)shade };
     }
 }
 

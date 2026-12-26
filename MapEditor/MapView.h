@@ -240,13 +240,9 @@ private:
                     if (!mark) continue;
 
                     const SDL_FRect dst = cellToScreen(x, y);
-                    if (m_Hits->mode == HitOverlay::Numbers) {
-                        drawTile(renderer, layer.m_TileSet, mark->tile, dst);
-                    }
-                    else {
-                        SDL_SetRenderDrawColor(renderer, mark->colour.r, mark->colour.g, mark->colour.b, mark->colour.a);
-                        SDL_RenderFillRect(renderer, &dst);
-                    }
+                    const Uint8 alpha = m_Hits->mode == HitOverlay::Shaded ? mark->shade : mark->colour.a;
+                    SDL_SetRenderDrawColor(renderer, mark->colour.r, mark->colour.g, mark->colour.b, alpha);
+                    SDL_RenderFillRect(renderer, &dst);
                     break;
                 }
             }

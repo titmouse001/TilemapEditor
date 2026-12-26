@@ -136,7 +136,7 @@ namespace WinMenu {
         AppendMenuW(g_AnimMenu, MF_SEPARATOR, 0, nullptr);
         add(g_AnimMenu, CMD_HITS_OFF, L"Hits: Off\tF9 cycles");
         add(g_AnimMenu, CMD_HITS_COLOURS, L"Hits: Colours");
-        add(g_AnimMenu, CMD_HITS_NUMBERS, L"Hits: Colours + Numbers");
+        add(g_AnimMenu, CMD_HITS_SHADED, L"Hits: Shaded by Number");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)g_AnimMenu, L"Anim");
 
         HMENU help = CreatePopupMenu();
@@ -159,10 +159,10 @@ namespace WinMenu {
 
     void setHits(bool loaded, int mode) {
         if (!g_AnimMenu) return;
-        for (int i = 0; i <= CMD_HITS_NUMBERS - CMD_HITS_OFF; ++i) {
+        for (int i = 0; i <= CMD_HITS_SHADED - CMD_HITS_OFF; ++i) {
             EnableMenuItem(g_AnimMenu, CMD_HITS_OFF + i, MF_BYCOMMAND | (loaded ? MF_ENABLED : MF_GRAYED));
         }
-        CheckMenuRadioItem(g_AnimMenu, CMD_HITS_OFF, CMD_HITS_NUMBERS, CMD_HITS_OFF + mode, MF_BYCOMMAND);
+        CheckMenuRadioItem(g_AnimMenu, CMD_HITS_OFF, CMD_HITS_SHADED, CMD_HITS_OFF + mode, MF_BYCOMMAND);
     }
 
     void setLayers(const std::vector<std::string>& names, int current) {

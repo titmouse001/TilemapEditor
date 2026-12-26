@@ -53,7 +53,7 @@ enum EditorCommand {
     CMD_ANIM_SLOWER,
     CMD_HITS_OFF,               // these three must stay together and in this order
     CMD_HITS_COLOURS,
-    CMD_HITS_NUMBERS,
+    CMD_HITS_SHADED,
     CMD_ANIM_RATE_BASE = 180,   // + index into kAnimRates
 
     CMD_LAYER_SELECT_BASE = 200      // + layer index (0..8)

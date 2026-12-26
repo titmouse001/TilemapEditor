@@ -23,6 +23,9 @@
   <!-- Drag the map to scroll.  Key: Ctrl, Shift, Alt or None.  Button: Right, Middle or Left. -->
   <Pan Key="Ctrl" Button="Right" />
 
+  <!-- Anim > Hits: Shaded.  Alpha (0-255) of the lowest and highest number in each set. -->
+  <HitView AlphaMin="60" AlphaMax="200" />
+
   <Font  File="GOTHIC.TTF" Size="11" UISize="16" />
   
   <!-- note: 'AddLayers' is the starting state of the New Map tick box -->
