@@ -46,7 +46,12 @@ struct HitMapConfig {
     std::string hitLayer = "Hit";
     std::string animLayer = "Anim";
     std::string hitFill = "Empty";
-    std::string animFill = "Anim:0";
+    std::string animFill = "Empty";           // tile 1, as old hit maps
+};
+
+struct AnimConfig {
+    int frameRate = 8;
+    int zeroId = -1;                            // -1 = work it out when a hit map is loaded
 };
 
 struct FontConfig {
@@ -85,6 +90,7 @@ public:
     const TileConfig& tiles() const { return m_Tiles; }
     const std::vector<NumberConfig>& numbers() const { return m_Numbers; }
     const HitMapConfig& hitMap() const { return m_HitMap; }
+    const AnimConfig& anim() const { return m_Anim; }
     const FontConfig& font() const { return m_Font; }
     const MapConfig&  map() const { return m_Map; }
     const ViewConfig& view() const { return m_View; }
@@ -100,6 +106,7 @@ private:
     TileConfig m_Tiles;
     std::vector<NumberConfig> m_Numbers;        // in file order
     HitMapConfig m_HitMap;
+    AnimConfig m_Anim;
     FontConfig m_Font;
     MapConfig  m_Map;
     ViewConfig m_View;

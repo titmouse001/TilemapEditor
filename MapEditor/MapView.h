@@ -1,5 +1,7 @@
 #pragma once
 
+#include "AnimPlayer.h"
+
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -23,6 +25,7 @@ public:
     std::unique_ptr<ViewFrame> m_Frame;
 
     const WaypointState* m_Waypoints = nullptr;
+    const AnimPlayer* m_Anim = nullptr;      // set by Manager
 
     // cells (map coordinates) that are greyed out while a brush is being cut from the map
     SDL_Rect m_Highlight = { 0, 0, 0, 0 };
@@ -205,8 +208,11 @@ private:
                 // Skip empty and 1=transparent cells.
                 if (id < 0 || id == 1) continue;
 
+                const int shown = m_Anim ? m_Anim->frame(id) : id;
+                if (shown == 1) continue;
+
                 const SDL_FRect dst = cellToScreen(x, y);
-                drawTile(renderer, layer.m_TileSet, id, dst);
+                drawTile(renderer, layer.m_TileSet, shown, dst);
             }
         }
     }

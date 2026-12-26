@@ -217,6 +217,8 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
     m_TilePickerView = std::make_unique<TilesetView>(m_TileSet.get(), 0, 0, 100, 100, false, m_PickerScale);
     m_MapView = std::make_unique<MapView>(m_Map.get(), 0, 0, 100, 100, false, m_MapScale);
     m_MapView->m_Waypoints = &m_Waypoints;
+    m_Player.fps = std::clamp(m_Config.anim().frameRate, 1, 60);
+    m_MapView->m_Anim = &m_Player;
 
     WinMenu::create(m_Window, m_CommandEvent, m_MenuEvent);
     SDL_SetWindowSize(m_Window, appWidth, appHeight);     // the menu bar took some of the client area
@@ -442,6 +444,10 @@ void Manager::onKeyDown(const SDL_Event& e) {
     case SDLK_E: waypointCommand(1); break;         // move existing
     case SDLK_T: fillPathCounter(); break;          // create increment count path
     case SDLK_F1: executeCommand(CMD_HELP_HELP); break;
+    case SDLK_F5: executeCommand(CMD_ANIM_PLAY); break;
+    case SDLK_F6: executeCommand(CMD_ANIM_SLOWER); break;
+    case SDLK_F7: executeCommand(CMD_ANIM_FASTER); break;
+    case SDLK_F8: executeCommand(CMD_ANIM_LOAD); break;
     case SDLK_F11:
         SDL_SetWindowFullscreen(m_Window, !(SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN));
         break;
@@ -779,7 +785,33 @@ void Manager::executeCommand(int command) {
         return;
     }
 
+    if (command >= CMD_ANIM_RATE_BASE && command < CMD_ANIM_RATE_BASE + kAnimRateCount) {
+        setAnimRate(kAnimRates[command - CMD_ANIM_RATE_BASE]);
+        return;
+    }
+
     switch (command) {
+    case CMD_ANIM_LOAD:   showAnimDialog(); break;
+    case CMD_ANIM_PLAY:
+        if (!m_Player.isLoaded()) {
+            showStatus("Load a hit map first (Anim menu or F8)");
+            break;
+        }
+        m_Player.playing = !m_Player.playing;
+        m_Player.rewind();
+        showStatus(m_Player.playing ? "Animation playing" : "Animation stopped");
+        syncMenu();
+        break;
+    case CMD_ANIM_FASTER:
+        for (int rate : kAnimRates) {
+            if (rate > m_Player.fps) { setAnimRate(rate); break; }
+        }
+        break;
+    case CMD_ANIM_SLOWER:
+        for (int i = kAnimRateCount - 1; i >= 0; --i) {
+            if (kAnimRates[i] < m_Player.fps) { setAnimRate(kAnimRates[i]); break; }
+        }
+        break;
     case CMD_FILE_NEW: {
         m_DialogPurpose = DialogPurpose::NewMap;
         m_Dialog.open(m_Window, "Create a New Map", "Create Map", {
@@ -1060,6 +1092,50 @@ void Manager::createHitMap() {
     updateTitle();
 }
 
+// ---- animation ----
+
+void Manager::setAnimRate(int fps) {
+    m_Player.fps = fps;
+    showStatus("Animation " + std::to_string(fps) + " fps");
+    syncMenu();
+}
+
+void Manager::showAnimDialog() {
+    if (m_FileDialogBusy.exchange(true)) return;
+    static const SDL_DialogFileFilter filters[] = { { "Map Data Files", "map" }, { "All files", "*" } };
+    SDL_ShowOpenFileDialog(fileDialogCallback, (void*)(intptr_t)3, m_Window, filters, 2, nullptr, false);
+}
+
+// Reads a hit map for its animation only: the map being edited is left alone.
+void Manager::loadAnim(const std::string& path) {
+    Map hitMap;
+    int sx = 0, sy = 0;
+    std::string error;
+    if (!MapFile::load(path, hitMap, m_TileSet.get(), &sx, &sy, &error)) {
+        showMessage("Load failed", error, true);
+        return;
+    }
+    // Old hit maps may name their layers differently: fall back to the third.
+    const MapDataLayer* tiles = hitMap.getLayer(0);
+    const MapDataLayer* anim = hitMap.findLayer(m_Config.hitMap().animLayer);
+    if (!anim) anim = hitMap.getLayer(2);
+    if (!tiles || !anim || anim->getWidth() != tiles->getWidth() || anim->getHeight() != tiles->getHeight()) {
+        showMessage("Load failed", "That map has no animation layer (the third layer of a hit map).", true);
+        return;
+    }
+
+    std::vector<std::pair<int, int>> cells;
+    for (size_t i = 0; i < tiles->data().size(); ++i) {
+        cells.emplace_back(tiles->data()[i], anim->data()[i]);
+    }
+    m_Player.load(cells, m_ImageTileCount, m_Config.anim().zeroId, hitMapFill("Anim:0"));
+    m_Player.playing = m_Player.animatedCount() > 0;
+    SDL_Log("Anim: %d animated tiles, zero is tile id %d", m_Player.animatedCount(), m_Player.zeroId());
+    showStatus(std::to_string(m_Player.animatedCount()) + " animated tiles (zero = id " +
+               std::to_string(m_Player.zeroId()) + ")");
+    syncMenu();
+}
+
 // ---- layer locking ----
 
 // How many layers Configuration.xml enables (at least 1, the first layer always exists).
@@ -1192,7 +1268,10 @@ void Manager::onFileDialogResult(const SDL_Event& e) {
     std::string file = path;
     SDL_free(path);
 
-    if (e.user.code == 1) {
+    if (e.user.code == 3) {
+        loadAnim(file);
+    }
+    else if (e.user.code == 1) {
         loadFromFile(file);
     }
     else if (e.user.code == 2) {
@@ -1267,6 +1346,7 @@ void Manager::syncMenu() {
     WinMenu::setLayers(names, m_Map->currentLayer);
     WinMenu::setDrawMode(drawModeCommand(m_DrawMode));
     WinMenu::setPatternChecked(m_BrushAsMask);
+    WinMenu::setAnim(m_Player.playing, m_Player.fps);
 }
 
 // "Map Editor v2.00 / brush: 3x2 / layer:'First Layer' / map:128x128 -- file.map"
@@ -1361,6 +1441,7 @@ void Manager::drawStatusBar() {
 }
 
 void Manager::run() {
+    m_Player.update(SDL_GetTicks());
     if (m_ShutDown || !m_Renderer) {
         return;
     }

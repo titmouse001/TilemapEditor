@@ -1,5 +1,7 @@
 #pragma once
 
+#include "AnimPlayer.h"
+
 #include <atomic>
 #include <memory>
 #include <random>
@@ -47,6 +49,10 @@ public:
     bool loadFromFile(const std::string& path);
     void createNewMap(int w, int h, bool addConfiguredLayers = false);
     void createHitMap();
+    void setAnimRate(int fps);
+    void showAnimDialog();
+    void loadAnim(const std::string& path);
+    AnimPlayer m_Player;
     int hitMapFill(const std::string& fill) const;
 
     struct NamedSet { std::string name; int firstId; int from; int count; };

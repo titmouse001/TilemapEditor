@@ -14,6 +14,7 @@ namespace {
     WNDPROC g_OldProc = nullptr;
     HMENU   g_LayerMenu = nullptr;
     HMENU   g_EditMenu = nullptr;
+    HMENU   g_AnimMenu = nullptr;
     Uint32  g_CommandEvent = 0;
     Uint32  g_MenuEvent = 0;
     const int kLayerFixedItems = 8;     // Add, Remove, Hide, Show, Lock, Unlock, Clear Layer, separator
@@ -123,6 +124,17 @@ namespace WinMenu {
         add(view, CMD_VIEW_ZOOM_RESET, L"Reset Zoom\tCtrl+0");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)view, L"View");
 
+        g_AnimMenu = CreatePopupMenu();
+        add(g_AnimMenu, CMD_ANIM_LOAD, L"Load Hit Map...\tF8");
+        add(g_AnimMenu, CMD_ANIM_PLAY, L"Play / Stop\tF5");
+        AppendMenuW(g_AnimMenu, MF_SEPARATOR, 0, nullptr);
+        add(g_AnimMenu, CMD_ANIM_SLOWER, L"Slower\tF6");
+        add(g_AnimMenu, CMD_ANIM_FASTER, L"Faster\tF7");
+        for (int i = 0; i < kAnimRateCount; ++i) {
+            add(g_AnimMenu, CMD_ANIM_RATE_BASE + i, (std::to_wstring(kAnimRates[i]) + L" fps").c_str());
+        }
+        AppendMenuW(bar, MF_POPUP, (UINT_PTR)g_AnimMenu, L"Anim");
+
         HMENU help = CreatePopupMenu();
         add(help, CMD_HELP_HELP, L"Help\tF1");
         add(help, CMD_HELP_ABOUT, L"About MapEdit");
@@ -130,6 +142,15 @@ namespace WinMenu {
 
         SetMenu(g_Hwnd, bar);
         g_OldProc = (WNDPROC)SetWindowLongPtrW(g_Hwnd, GWLP_WNDPROC, (LONG_PTR)MenuSubclassProc);
+    }
+
+    void setAnim(bool playing, int fps) {
+        if (!g_AnimMenu) return;
+        CheckMenuItem(g_AnimMenu, CMD_ANIM_PLAY, MF_BYCOMMAND | (playing ? MF_CHECKED : MF_UNCHECKED));
+        for (int i = 0; i < kAnimRateCount; ++i) {
+            CheckMenuItem(g_AnimMenu, CMD_ANIM_RATE_BASE + i,
+                          MF_BYCOMMAND | (fps == kAnimRates[i] ? MF_CHECKED : MF_UNCHECKED));
+        }
     }
 
     void setLayers(const std::vector<std::string>& names, int current) {

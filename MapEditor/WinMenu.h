@@ -18,10 +18,12 @@ namespace WinMenu {
     void setLayers(const std::vector<std::string>& names, int current);
     void setDrawMode(int command);      // one of CMD_EDIT_FILL ... CMD_EDIT_LINE_SOLID
     void setPatternChecked(bool checked);
+    void setAnim(bool playing, int fps);
 #else
     inline void create(SDL_Window*, Uint32, Uint32) {}
     inline void setLayers(const std::vector<std::string>&, int) {}
     inline void setDrawMode(int) {}
     inline void setPatternChecked(bool) {}
+    inline void setAnim(bool, int) {}
 #endif
 }

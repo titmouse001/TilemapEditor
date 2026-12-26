@@ -2,6 +2,10 @@
 
 // Every action the editor can perform. Menu items, keyboard shortcuts and
 // dialogs all end up as one of these and go through Manager::executeCommand().
+// Frame rates offered in the Anim menu.
+inline constexpr int kAnimRates[] = { 2, 4, 6, 8, 12, 16, 25, 30 };
+inline constexpr int kAnimRateCount = 8;
+
 enum EditorCommand {
     CMD_NONE = 0,
 
@@ -42,6 +46,12 @@ enum EditorCommand {
     CMD_VIEW_ZOOM_IN = 160,
     CMD_VIEW_ZOOM_OUT,
     CMD_VIEW_ZOOM_RESET,
+
+    CMD_ANIM_LOAD = 170,
+    CMD_ANIM_PLAY,              // toggle play / stop
+    CMD_ANIM_FASTER,
+    CMD_ANIM_SLOWER,
+    CMD_ANIM_RATE_BASE = 180,   // + index into kAnimRates
 
     CMD_LAYER_SELECT_BASE = 200      // + layer index (0..8)
 };

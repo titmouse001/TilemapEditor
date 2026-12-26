@@ -15,7 +15,10 @@
 
   <!-- File > New Hit Map.  A fill is "Empty" or "SetName:value", e.g. "Green:1". -->
   <HitMap File="HitMap.map" TileLayer="Tiles" HitLayer="Hit" AnimLayer="Anim"
-          HitFill="Empty" AnimFill="Anim:0" />
+          HitFill="Empty" AnimFill="Empty" />
+
+  <!-- Anim menu.  ZeroId="n" forces the tile id that means "no movement" in a loaded hit map. -->
+  <Anim FrameRate="8" />
 
   <Font  File="GOTHIC.TTF" Size="11" UISize="16" />
   

@@ -273,6 +273,10 @@ void Config::parseTag(const std::string& tag) {
         attributes.read("HitFill", m_HitMap.hitFill);
         attributes.read("AnimFill", m_HitMap.animFill);
     }
+    else if (element == "Anim") {
+        attributes.read("FrameRate", m_Anim.frameRate);
+        attributes.read("ZeroId", m_Anim.zeroId);
+    }
     else if (element == "Font") {
         attributes.read("File", m_Font.file);
         attributes.read("Size", m_Font.size);
