@@ -4,7 +4,15 @@
 
   <!-- Paths: if the file is not found at this exact path the editor also looks for
        the same file name next to the program and in the working directory. -->
-  <Tiles Image="e:\blocks99-fs8.png" BaseImage="e:\base_icons-fs8.png" Width="16" Height="16" />
+  <Tiles Image="e:\blocks99-fs8.png" Width="16" Height="16" />
+  <!-- Generated tiles, added after the tile image in the order listed here.
+       Colours are #RRGGBB, or #RRGGBBAA to see through.  Plus="1" shows +n. -->
+  <Numbers From="1"   To="10" Colour="#FFFFFF" Background="#00800060" />
+  <Numbers From="1"   To="10" Colour="#FFFFFF" Background="#B0000060" />
+  <!-- 36 arrows in 10 degree steps plus 4 blanks. Start="0" is up, turning clockwise. -->
+  <Arrows  Count="36" Blanks="4" Start="0" Clockwise="1" Colour="#FFFFFF" Background="#40404060" />
+  <Numbers From="-40" To="19" Colour="#FFFF00" Background="#20206060" Plus="1" />
+
   <Font  File="GOTHIC.TTF" Size="11" UISize="16" />
   
   <!-- note: 'AddLayers' is the starting state of the New Map tick box -->

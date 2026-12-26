@@ -134,6 +134,23 @@ namespace {
             else SDL_Log("Config: unknown %s=\"%s\" (use Waypoints or PathCounter)", key, text.c_str());
         }
 
+        // "#RRGGBB" or "#RRGGBBAA"
+        void read(const char* key, SDL_Color& out) {
+            std::string text;
+            read(key, text);
+            if (text.empty()) return;
+            Uint32 value = 0;
+            const char* end = text.data() + text.size();
+            const bool sized = (text.size() == 7 || text.size() == 9) && text[0] == '#';
+            const auto result = std::from_chars(text.data() + (sized ? 1 : 0), end, value, 16);
+            if (!sized || result.ec != std::errc() || result.ptr != end) {
+                SDL_Log("Config: <%s> %s=\"%s\" is not a colour (#RRGGBB or #RRGGBBAA)", m_Element.c_str(), key, text.c_str());
+                return;
+            }
+            if (text.size() == 7) value = (value << 8) | 0xFF;
+            out = { (Uint8)(value >> 24), (Uint8)(value >> 16), (Uint8)(value >> 8), (Uint8)value };
+        }
+
         void reportUnused() const {
             for (const auto& entry : m_Values) {
                 SDL_Log("Config: <%s> has no setting called %s", m_Element.c_str(), entry.first.c_str());
@@ -214,9 +231,37 @@ void Config::parseTag(const std::string& tag) {
 
     if (element == "Tiles") {
         attributes.read("Image", m_Tiles.image);
-        attributes.read("BaseImage", m_Tiles.baseImage);
         attributes.read("Width", m_Tiles.width);
         attributes.read("Height", m_Tiles.height);
+    }
+    else if (element == "Numbers") {
+        NumberConfig numbers;
+        attributes.read("From", numbers.from);
+        attributes.read("To", numbers.to);
+        attributes.read("Plus", numbers.showPlus);
+        attributes.read("Colour", numbers.colour);
+        attributes.read("Background", numbers.background);
+        // 3 characters is all that fits on a 16 pixel tile
+        if (numbers.from > numbers.to || numbers.from < -99 || numbers.to > 999) {
+            SDL_Log("Config: <Numbers> needs From <= To, within -99 to 999, line ignored");
+            return;
+        }
+        m_Numbers.push_back(numbers);
+    }
+    else if (element == "Arrows") {
+        NumberConfig arrows;
+        arrows.arrows = 36;
+        attributes.read("Count", arrows.arrows);
+        attributes.read("Blanks", arrows.blanks);
+        attributes.read("Start", arrows.start);
+        attributes.read("Clockwise", arrows.clockwise);
+        attributes.read("Colour", arrows.colour);
+        attributes.read("Background", arrows.background);
+        if (arrows.arrows < 1 || arrows.arrows > 360 || arrows.blanks < 0 ) {
+            SDL_Log("Config: <Arrows> needs Count 1 to 360 and Blanks from 0");
+            return;
+        }
+        m_Numbers.push_back(arrows);
     }
     else if (element == "Font") {
         attributes.read("File", m_Font.file);

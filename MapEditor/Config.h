@@ -3,6 +3,9 @@
 #include <array>
 #include <optional>
 #include <string>
+#include <vector>
+
+#include <SDL3/SDL.h>
 
 #include "Map.h"
 
@@ -18,9 +21,21 @@
 
 struct TileConfig {
     std::string image = "blocks99-fs8.png";
-    std::string baseImage;                      // optional second picture
     int width = 16;
     int height = 16;
+};
+
+// One generated set of tiles (numbers or arrows), appended after the tile images.
+struct NumberConfig {
+    int from = 1;
+    int to = 10;
+    bool showPlus = false;                      // label positive numbers "+n"
+    int arrows = 0;                             // > 0 makes this an arrow set
+    int blanks = 0;                             // empty tiles after the arrows
+    int start = 0;                              // heading of the first arrow, degrees clockwise from up
+    bool clockwise = true;
+    SDL_Color colour = { 255, 255, 255, 255 };
+    SDL_Color background = { 0, 0, 0, 255 };
 };
 
 struct FontConfig {
@@ -57,6 +72,7 @@ public:
     bool load(const std::string& path);
 
     const TileConfig& tiles() const { return m_Tiles; }
+    const std::vector<NumberConfig>& numbers() const { return m_Numbers; }
     const FontConfig& font() const { return m_Font; }
     const MapConfig&  map() const { return m_Map; }
     const ViewConfig& view() const { return m_View; }
@@ -70,6 +86,7 @@ private:
     void parseTag(const std::string& tag);
 
     TileConfig m_Tiles;
+    std::vector<NumberConfig> m_Numbers;        // in file order
     FontConfig m_Font;
     MapConfig  m_Map;
     ViewConfig m_View;

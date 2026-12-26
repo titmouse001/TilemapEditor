@@ -169,7 +169,7 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
         return false;
     }
 
-    // ---- tiles: TileImages followed by the optional BaseImages ----
+    // ---- tiles: the tile image ----
     const TileConfig& tiles = m_Config.tiles();
     const int tileW = std::max(1, tiles.width);
     const int tileH = std::max(1, tiles.height);
@@ -180,8 +180,18 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
                     "\n\nSet <Tiles Image=...> in Configuration.xml.", true);
         return false;
     }
-    if (!tiles.baseImage.empty() && !m_TileSet->addImage(m_Renderer, resolvePath(tiles.baseImage))) {
-        SDL_Log("Base images '%s' could not be loaded, carrying on without them", tiles.baseImage.c_str());
+
+    // ---- generated tiles go after the images ----
+    for (const NumberConfig& n : m_Config.numbers()) {
+        const int firstId = m_TileSet->getTileCount();
+        if (n.arrows > 0) {
+            if (m_TileSet->addArrows(m_Renderer, n.arrows, n.blanks, n.start, n.clockwise, n.colour, n.background)) {
+                SDL_Log("%d arrows are tile ids %d to %d", n.arrows, firstId, firstId + n.arrows - 1);
+            }
+        }
+        else if (m_TileSet->addNumbers(m_Renderer, n.from, n.to, n.showPlus, n.colour, n.background)) {
+            SDL_Log("Numbers %d to %d are tile ids %d to %d", n.from, n.to, firstId, m_TileSet->getTileCount() - 1);
+        }
     }
 
     // Every id past the last real tile is a waypoint.

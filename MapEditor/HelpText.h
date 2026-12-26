@@ -96,7 +96,7 @@ inline const std::vector<HelpLine>& getHelpText() {
                               "must exist and PathCounter must not be locked. Waypoints work in groups of four, two on each side of the track." },
 
         { HelpStyle::Heading, "Configuration.xml" },
-        { HelpStyle::Bullet,  "Tiles - Image, BaseImage (ids carry on from one picture to the next), Width, Height." },
+        { HelpStyle::Bullet,  "Tiles - Image, Width, Height. Numbers and Arrows - generated tiles, ids carry on after the image." },
         { HelpStyle::Bullet,  "Font - File, Size, UISize." },
         { HelpStyle::Bullet,  "Map - Width, Height of the map at start up. AddLayers is the starting state of the New Map tick box." },
         { HelpStyle::Bullet,  "View - PickerScale, MapScale, MapScalePercent, WheelScrollTiles." },

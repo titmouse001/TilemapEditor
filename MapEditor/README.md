@@ -67,7 +67,9 @@ Image paths that don't exist are also looked up by file name next to the exe.
 
 | Element | Attributes (default) |
 |---|---|
-| `Tiles` | `Image` (blocks99-fs8.png), `BaseImage` (none), `Width` (16), `Height` (16) |
+| `Tiles` | `Image` (blocks99-fs8.png), `Width` (16), `Height` (16) |
+| `Numbers` (repeatable) | `From` (1), `To` (10), `Colour` (#FFFFFF), `Background` (#000000), `Plus` (0). Generated tiles, added after the tile image in file order; their id ranges are written to the log |
+| `Arrows` (repeatable) | `Count` (36), `Blanks` (0), `Start` (0 = up), `Clockwise` (1), `Colour`, `Background`. Generated in file order along with `Numbers` |
 | `Font` | `File` (GOTHIC.TTF), `Size` (11), `UISize` (16) |
 | `Map` | `Width` (128), `Height` (128), `AddLayers` (0) |
 | `View` | `PickerScale` (2), `MapScale` (1), `MapScalePercent` (none), `WheelScrollTiles` (1) |
