@@ -20,6 +20,9 @@
   <!-- Anim menu.  ZeroId="n" forces the tile id that means "no movement" in a loaded hit map. -->
   <Anim FrameRate="8" />
 
+  <!-- Drag the map to scroll.  Key: Ctrl, Shift, Alt or None.  Button: Right, Middle or Left. -->
+  <Pan Key="Ctrl" Button="Right" />
+
   <Font  File="GOTHIC.TTF" Size="11" UISize="16" />
   
   <!-- note: 'AddLayers' is the starting state of the New Map tick box -->

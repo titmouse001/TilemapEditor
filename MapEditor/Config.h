@@ -54,6 +54,12 @@ struct AnimConfig {
     int zeroId = -1;                            // -1 = work it out when a hit map is loaded
 };
 
+// Drag the map to scroll it: hold Key and drag with Button.
+struct PanConfig {
+    std::string key = "Ctrl";                   // Ctrl, Shift, Alt or None
+    std::string button = "Right";               // Right, Middle or Left
+};
+
 struct FontConfig {
     std::string file = "GOTHIC.TTF";
     int size = 11;                              // numbers drawn on the map
@@ -91,6 +97,7 @@ public:
     const std::vector<NumberConfig>& numbers() const { return m_Numbers; }
     const HitMapConfig& hitMap() const { return m_HitMap; }
     const AnimConfig& anim() const { return m_Anim; }
+    const PanConfig& pan() const { return m_Pan; }
     const FontConfig& font() const { return m_Font; }
     const MapConfig&  map() const { return m_Map; }
     const ViewConfig& view() const { return m_View; }
@@ -107,6 +114,7 @@ private:
     std::vector<NumberConfig> m_Numbers;        // in file order
     HitMapConfig m_HitMap;
     AnimConfig m_Anim;
+    PanConfig m_Pan;
     FontConfig m_Font;
     MapConfig  m_Map;
     ViewConfig m_View;

@@ -277,6 +277,10 @@ void Config::parseTag(const std::string& tag) {
         attributes.read("FrameRate", m_Anim.frameRate);
         attributes.read("ZeroId", m_Anim.zeroId);
     }
+    else if (element == "Pan") {
+        attributes.read("Key", m_Pan.key);
+        attributes.read("Button", m_Pan.button);
+    }
     else if (element == "Font") {
         attributes.read("File", m_Font.file);
         attributes.read("Size", m_Font.size);

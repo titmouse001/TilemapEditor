@@ -79,7 +79,7 @@ public:
 
 private:
 
-    enum class Interaction { None, Splitter, Picker, Cut, Draw, Line };
+    enum class Interaction { None, Splitter, Picker, Cut, Draw, Line, Pan };
 
     // setup helpers
     std::string resolvePath(const std::string& name) const;
@@ -138,6 +138,8 @@ private:
     void syncMenu();
     void updateTitle();
     void updateCursor();
+    void setupPan();
+    bool panKeyDown() const { return m_PanMods == 0 || (SDL_GetModState() & m_PanMods) != 0; }
     TileClipboard& activeBrush() { return m_Brush[m_ActiveBrush]; }
     SDL_FRect splitterRect() const;
     bool mouseInMap() const;
@@ -184,6 +186,12 @@ private:
     DrawMode m_DrawMode = eDRAW;
     bool m_CutMode = false;
     bool m_BrushAsMask = false;     // draw / line paint single cells sampled from the brush, repeating
+
+    SDL_Keymod m_PanMods = SDL_KMOD_CTRL;  // 0 = no key needed
+    Uint8 m_PanButton = SDL_BUTTON_RIGHT;
+    SDL_FPoint m_PanFrom = { 0, 0 };        // mouse position when the drag began
+    SDL_Point m_PanScroll = { 0, 0 };       // and the scroll position then
+    SDL_Cursor* m_CursorPan = nullptr;
 
     UndoManager m_Undo;
     WaypointState m_Waypoints;

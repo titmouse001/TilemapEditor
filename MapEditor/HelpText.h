@@ -99,6 +99,7 @@ inline const std::vector<HelpLine>& getHelpText() {
         { HelpStyle::Bullet,  "Tiles - Image, Width, Height. Numbers and Arrows - generated tiles, ids carry on after the image." },
         { HelpStyle::Bullet,  "HitMap - File > New Hit Map (Ctrl+H): the tile image in order, plus hit and animation layers." },
         { HelpStyle::Bullet,  "Anim menu: F8 load a hit map, F5 play/stop, F6 slower, F7 faster." },
+        { HelpStyle::Bullet,  "Ctrl + right drag scrolls the map (change it with <Pan> in Configuration.xml)." },
         { HelpStyle::Bullet,  "Font - File, Size, UISize." },
         { HelpStyle::Bullet,  "Map - Width, Height of the map at start up. AddLayers is the starting state of the New Map tick box." },
         { HelpStyle::Bullet,  "View - PickerScale, MapScale, MapScalePercent, WheelScrollTiles." },

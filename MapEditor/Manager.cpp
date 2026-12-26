@@ -90,7 +90,28 @@ bool Manager::createCheckerTextures() {
     return m_CheckerMap && m_CheckerPicker;
 }
 
+void Manager::setupPan() {
+    const PanConfig& pan = m_Config.pan();
+    auto is = [](const std::string& a, const char* b) { return SDL_strcasecmp(a.c_str(), b) == 0; };
+
+    if (is(pan.key, "Shift"))     m_PanMods = SDL_KMOD_SHIFT;
+    else if (is(pan.key, "Alt"))  m_PanMods = SDL_KMOD_ALT;
+    else if (is(pan.key, "None")) m_PanMods = 0;
+    else {
+        m_PanMods = SDL_KMOD_CTRL;
+        if (!is(pan.key, "Ctrl")) SDL_Log("Config: <Pan> Key '%s' unknown, using Ctrl", pan.key.c_str());
+    }
+
+    if (is(pan.button, "Left"))        m_PanButton = SDL_BUTTON_LEFT;
+    else if (is(pan.button, "Middle")) m_PanButton = SDL_BUTTON_MIDDLE;
+    else {
+        m_PanButton = SDL_BUTTON_RIGHT;
+        if (!is(pan.button, "Right")) SDL_Log("Config: <Pan> Button '%s' unknown, using Right", pan.button.c_str());
+    }
+}
+
 void Manager::createCursors() {
+    m_CursorPan = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_MOVE);
     m_CursorDefault = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
     m_CursorCrossHair = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_CROSSHAIR);
     m_CursorResize = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_EW_RESIZE);
@@ -153,6 +174,7 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
     SDL_SetRenderDrawBlendMode(m_Renderer, SDL_BLENDMODE_BLEND);
     m_VSync = SDL_SetRenderVSync(m_Renderer, 1);
 
+    setupPan();
     createCursors();
     if (!createCheckerTextures()) {
         SDL_Log("Couldn't create background textures: %s", SDL_GetError());
@@ -250,7 +272,8 @@ void Manager::shutdown() {
     if (m_CursorCrossHair) SDL_DestroyCursor(m_CursorCrossHair);
     if (m_CursorResize) SDL_DestroyCursor(m_CursorResize);
     if (m_CursorLocked && m_CursorLocked != m_CursorDefault) SDL_DestroyCursor(m_CursorLocked);
-    if (m_CursorDefault) { /* destroyed above */ }
+    if (m_CursorPan) SDL_DestroyCursor(m_CursorPan);
+    m_CursorPan = nullptr;
     m_CursorDefault = m_CursorCrossHair = m_CursorFloodFill = m_CursorResize = m_CursorLocked = m_CursorCurrent = nullptr;
 
     if (TTF_WasInit()) TTF_Quit();
@@ -365,7 +388,8 @@ SDL_AppResult Manager::handleEvent(SDL_Event* e) {
     }
 
     switch (e->type) {
-    case SDL_EVENT_KEY_DOWN:            onKeyDown(*e); break;
+    case SDL_EVENT_KEY_DOWN:            onKeyDown(*e); updateCursor(); break;
+    case SDL_EVENT_KEY_UP:              updateCursor(); break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:   onMouseDown(*e); break;
     case SDL_EVENT_MOUSE_MOTION:        onMouseMotion(*e); break;
     case SDL_EVENT_MOUSE_BUTTON_UP:     onMouseUp(*e); break;
@@ -465,15 +489,26 @@ void Manager::onMouseDown(const SDL_Event& e) {
     m_MouseInWindow = true;
 
     const Uint8 button = e.button.button;
-    if ((button != SDL_BUTTON_LEFT && button != SDL_BUTTON_RIGHT) || m_Interaction != Interaction::None) {
+    const bool paintButton = button == SDL_BUTTON_LEFT || button == SDL_BUTTON_RIGHT;
+    if ((!paintButton && button != m_PanButton) || m_Interaction != Interaction::None) {
         return;
     }
     const Uint64 when = e.button.timestamp ? e.button.timestamp : SDL_GetTicksNS();
     if (m_MenuActive || when <= m_IgnoreMouseDownUntil) {
         return;             // this press belongs to a menu, not the editor
     }
-    const int side = (button == SDL_BUTTON_RIGHT) ? 1 : 0;
     m_InteractionButton = button;
+
+    // drag the map about (works on locked layers too, it draws nothing)
+    if (button == m_PanButton && panKeyDown() && mouseInMap()) {
+        m_Interaction = Interaction::Pan;
+        m_PanFrom = { m_MouseX, m_MouseY };
+        m_PanScroll = m_MapView->m_Frame->scrollOffset;
+        updateCursor();
+        return;
+    }
+    if (!paintButton) return;
+    const int side = (button == SDL_BUTTON_RIGHT) ? 1 : 0;
     m_InteractionSide = side;
 
     // drag the splitter to change how wide the tile picker is
@@ -546,6 +581,15 @@ void Manager::onMouseMotion(const SDL_Event& e) {
     m_MouseInWindow = true;
 
     switch (m_Interaction) {
+    case Interaction::Pan: {
+        // the map follows the mouse, a whole tile at a time
+        const SDL_FRect tile = m_MapView->cellToScreen(0, 0);
+        SDL_Point& scroll = m_MapView->m_Frame->scrollOffset;
+        scroll.x = m_PanScroll.x - (int)std::lround((m_MouseX - m_PanFrom.x) / tile.w);
+        scroll.y = m_PanScroll.y - (int)std::lround((m_MouseY - m_PanFrom.y) / tile.h);
+        m_MapView->clampScroll();
+        break;
+    }
     case Interaction::Splitter:
         setPickerColumnsFromMouse(m_MouseX);
         break;
@@ -1374,7 +1418,12 @@ void Manager::updateTitle() {
 void Manager::updateCursor() {
     SDL_Cursor* wanted = m_CursorDefault;
     const SDL_FRect split = splitterRect();
-    if (m_Interaction == Interaction::Splitter ||
+    const bool panReady = m_Interaction == Interaction::None && m_PanMods != 0 &&
+                          m_MouseInWindow && mouseInMap() && panKeyDown();
+    if (m_Interaction == Interaction::Pan || panReady) {
+        wanted = m_CursorPan;
+    }
+    else if (m_Interaction == Interaction::Splitter ||
         (m_Interaction == Interaction::None && m_MouseInWindow && m_MouseX >= split.x && m_MouseX < split.x + split.w)) {
         wanted = m_CursorResize;
     }
