@@ -46,6 +46,12 @@ public:
     bool saveToFile(const std::string& path);
     bool loadFromFile(const std::string& path);
     void createNewMap(int w, int h, bool addConfiguredLayers = false);
+    void createHitMap();
+    int hitMapFill(const std::string& fill) const;
+
+    struct NamedSet { std::string name; int firstId; int from; int count; };
+    std::vector<NamedSet> m_NamedSets;        // generated sets that have a Name
+    int m_ImageTileCount = 0;                 // tiles cut from the tile image
     void resizeMap(int w, int h);
 
     // ---- access (used by the main loop's helpers and by tests) ----

@@ -7,11 +7,15 @@
   <Tiles Image="e:\blocks99-fs8.png" Width="16" Height="16" />
   <!-- Generated tiles, added after the tile image in the order listed here.
        Colours are #RRGGBB, or #RRGGBBAA to see through.  Plus="1" shows +n. -->
-  <Numbers From="1"   To="10" Colour="#FFFFFF" Background="#00800060" />
-  <Numbers From="1"   To="10" Colour="#FFFFFF" Background="#B0000060" />
+  <Numbers From="1"   To="10" Colour="#FFFFFF" Background="#00800080" Name="Green" />
+  <Numbers From="1"   To="10" Colour="#FFFFFF" Background="#B0000080" Name="Red" />
   <!-- 36 arrows in 10 degree steps plus 4 blanks. Start="0" is up, turning clockwise. -->
-  <Arrows  Count="36" Blanks="4" Start="0" Clockwise="1" Colour="#FFFFFF" Background="#40404060" />
-  <Numbers From="-40" To="19" Colour="#FFFF00" Background="#20206060" Plus="1" />
+  <Arrows  Count="36" Blanks="4" Start="0" Clockwise="1" Colour="#FFFFFF" Background="#40404080" />
+  <Numbers From="-40" To="19" Colour="#FFFF00" Background="#20206080" Plus="1" Name="Anim" />
+
+  <!-- File > New Hit Map.  A fill is "Empty" or "SetName:value", e.g. "Green:1". -->
+  <HitMap File="HitMap.map" TileLayer="Tiles" HitLayer="Hit" AnimLayer="Anim"
+          HitFill="Empty" AnimFill="Anim:0" />
 
   <Font  File="GOTHIC.TTF" Size="11" UISize="16" />
   

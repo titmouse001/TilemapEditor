@@ -9,6 +9,7 @@ enum EditorCommand {
     CMD_FILE_OPEN,
     CMD_FILE_SAVE,
     CMD_FILE_EXIT,
+    CMD_FILE_NEW_HITMAP,
 
     CMD_EDIT_UNDO = 110,
     CMD_EDIT_FILL,

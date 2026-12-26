@@ -27,6 +27,7 @@ struct TileConfig {
 
 // One generated set of tiles (numbers or arrows), appended after the tile images.
 struct NumberConfig {
+    std::string name;                           // lets <HitMap> refer to this set
     int from = 1;
     int to = 10;
     bool showPlus = false;                      // label positive numbers "+n"
@@ -36,6 +37,16 @@ struct NumberConfig {
     bool clockwise = true;
     SDL_Color colour = { 255, 255, 255, 255 };
     SDL_Color background = { 0, 0, 0, 255 };
+};
+
+// File > New Hit Map.  A fill is "Empty" or "SetName:value", e.g. "Anim:0".
+struct HitMapConfig {
+    std::string file = "HitMap.map";
+    std::string tileLayer = "Tiles";
+    std::string hitLayer = "Hit";
+    std::string animLayer = "Anim";
+    std::string hitFill = "Empty";
+    std::string animFill = "Anim:0";
 };
 
 struct FontConfig {
@@ -73,6 +84,7 @@ public:
 
     const TileConfig& tiles() const { return m_Tiles; }
     const std::vector<NumberConfig>& numbers() const { return m_Numbers; }
+    const HitMapConfig& hitMap() const { return m_HitMap; }
     const FontConfig& font() const { return m_Font; }
     const MapConfig&  map() const { return m_Map; }
     const ViewConfig& view() const { return m_View; }
@@ -87,6 +99,7 @@ private:
 
     TileConfig m_Tiles;
     std::vector<NumberConfig> m_Numbers;        // in file order
+    HitMapConfig m_HitMap;
     FontConfig m_Font;
     MapConfig  m_Map;
     ViewConfig m_View;

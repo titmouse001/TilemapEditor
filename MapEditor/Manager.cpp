@@ -181,9 +181,15 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
         return false;
     }
 
+    m_ImageTileCount = m_TileSet->getTileCount();
+
     // ---- generated tiles go after the images ----
     for (const NumberConfig& n : m_Config.numbers()) {
         const int firstId = m_TileSet->getTileCount();
+        if (!n.name.empty()) {
+            const bool arrow = n.arrows > 0;
+            m_NamedSets.push_back({ n.name, firstId, arrow ? 0 : n.from, arrow ? n.arrows : n.to - n.from + 1 });
+        }
         if (n.arrows > 0) {
             if (m_TileSet->addArrows(m_Renderer, n.arrows, n.blanks, n.start, n.clockwise, n.colour, n.background)) {
                 SDL_Log("%d arrows are tile ids %d to %d", n.arrows, firstId, firstId + n.arrows - 1);
@@ -375,6 +381,7 @@ void Manager::onKeyDown(const SDL_Event& e) {
         if (repeat) return;
         switch (key) {
         case SDLK_N: executeCommand(CMD_FILE_NEW); break;
+        case SDLK_H: executeCommand(CMD_FILE_NEW_HITMAP); break;
         case SDLK_O: executeCommand(CMD_FILE_OPEN); break;
         case SDLK_S: executeCommand(CMD_FILE_SAVE); break;
         case SDLK_Z: executeCommand(CMD_EDIT_UNDO); break;
@@ -781,6 +788,7 @@ void Manager::executeCommand(int command) {
             { "Add the " + std::to_string(configuredLayerCount()) + " configured layers", m_NewMapAddLayers } });
         break;
     }
+    case CMD_FILE_NEW_HITMAP: createHitMap(); break;
     case CMD_FILE_OPEN:  showOpenDialog(); break;
     case CMD_FILE_SAVE:  showSaveDialog(); break;
 
@@ -987,6 +995,64 @@ void Manager::createNewMap(int w, int h, bool addConfiguredLayers) {
 
     m_Map->name.clear();
     m_CurrentFile.clear();
+    m_MapView->m_Frame->scrollOffset = { 0, 0 };
+    m_MapView->clampScroll();
+    recalcWaypointCounter();
+    syncMenu();
+    updateTitle();
+}
+
+// Tile id for a <HitMap> fill, "Empty" or "SetName:value".
+int Manager::hitMapFill(const std::string& fill) const {
+    constexpr int kEmpty = 1;                   // the transparent block
+    if (fill == "Empty") return kEmpty;
+
+    const size_t colon = fill.rfind(':');
+    if (colon != std::string::npos) {
+        const int value = SDL_atoi(fill.c_str() + colon + 1);
+        for (const NamedSet& set : m_NamedSets) {
+            const int offset = value - set.from;
+            if (set.name == fill.substr(0, colon) && offset >= 0 && offset < set.count) {
+                return set.firstId + offset;
+            }
+        }
+    }
+    SDL_Log("HitMap: no generated tile '%s', leaving the layer empty", fill.c_str());
+    return kEmpty;
+}
+
+// A map the shape of the tile image: every tile in order, then hit and animation layers.
+// Nothing is written to disk until Save.
+void Manager::createHitMap() {
+    const HitMapConfig& config = m_Config.hitMap();
+    const int w = m_TileSet->m_TileCols;
+    const int h = w > 0 ? m_ImageTileCount / w : 0;
+    if (w < 1 || h < 1) return;
+
+    cancelInteraction();
+    m_Undo.clear();
+    m_Map->layers.clear();
+
+    auto add = [&](const std::string& name) {
+        MapDataLayer* layer = m_Map->addLayer(name, m_TileSet.get(), w, h);
+        applyLayerConfig(*layer);
+        return layer;
+    };
+    MapDataLayer* tiles = add(config.tileLayer);
+    MapDataLayer* hit = add(config.hitLayer);
+    MapDataLayer* anim = add(config.animLayer);
+
+    const int hitId = hitMapFill(config.hitFill);
+    const int animId = hitMapFill(config.animFill);
+    for (int i = 0; i < w * h; ++i) {
+        tiles->setByIndexNoUndo(i, i);
+        hit->setByIndexNoUndo(i, hitId);
+        anim->setByIndexNoUndo(i, animId);
+    }
+
+    m_Map->currentLayer = 1;                    // ready to paint hits
+    m_CurrentFile = resolvePath(config.file);   // Save starts here
+    m_Map->name = fileNameOnly(m_CurrentFile);
     m_MapView->m_Frame->scrollOffset = { 0, 0 };
     m_MapView->clampScroll();
     recalcWaypointCounter();

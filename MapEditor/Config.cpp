@@ -236,6 +236,7 @@ void Config::parseTag(const std::string& tag) {
     }
     else if (element == "Numbers") {
         NumberConfig numbers;
+        attributes.read("Name", numbers.name);
         attributes.read("From", numbers.from);
         attributes.read("To", numbers.to);
         attributes.read("Plus", numbers.showPlus);
@@ -251,17 +252,26 @@ void Config::parseTag(const std::string& tag) {
     else if (element == "Arrows") {
         NumberConfig arrows;
         arrows.arrows = 36;
+        attributes.read("Name", arrows.name);
         attributes.read("Count", arrows.arrows);
         attributes.read("Blanks", arrows.blanks);
         attributes.read("Start", arrows.start);
         attributes.read("Clockwise", arrows.clockwise);
         attributes.read("Colour", arrows.colour);
         attributes.read("Background", arrows.background);
-        if (arrows.arrows < 1 || arrows.arrows > 360 || arrows.blanks < 0 ) {
-            SDL_Log("Config: <Arrows> needs Count 1 to 360 and Blanks from 0");
+        if (arrows.arrows < 1 || arrows.arrows > 360 || arrows.blanks < 0 || arrows.blanks > 360) {
+            SDL_Log("Config: <Arrows> needs Count 1 to 360 and Blanks 0 to 360, line ignored");
             return;
         }
         m_Numbers.push_back(arrows);
+    }
+    else if (element == "HitMap") {
+        attributes.read("File", m_HitMap.file);
+        attributes.read("TileLayer", m_HitMap.tileLayer);
+        attributes.read("HitLayer", m_HitMap.hitLayer);
+        attributes.read("AnimLayer", m_HitMap.animLayer);
+        attributes.read("HitFill", m_HitMap.hitFill);
+        attributes.read("AnimFill", m_HitMap.animFill);
     }
     else if (element == "Font") {
         attributes.read("File", m_Font.file);

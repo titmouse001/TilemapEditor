@@ -72,6 +72,7 @@ namespace WinMenu {
 
         HMENU file = CreatePopupMenu();
         add(file, CMD_FILE_NEW, L"New...\tCtrl+N");
+        add(file, CMD_FILE_NEW_HITMAP, L"New Hit Map\tCtrl+H");
         add(file, CMD_FILE_OPEN, L"Open...\tCtrl+O");
         add(file, CMD_FILE_SAVE, L"Save...\tCtrl+S");
         AppendMenuW(file, MF_SEPARATOR, 0, nullptr);
