@@ -71,7 +71,7 @@ Image paths that don't exist are also looked up by file name next to the exe.
 | `Numbers` (repeatable) | `From` (1), `To` (10), `Colour` (#FFFFFF), `Background` (#000000), `Plus` (0). Generated tiles, added after the tile image in file order; their id ranges are written to the log |
 | `Arrows` (repeatable) | `Count` (36), `Blanks` (0), `Start` (0 = up), `Clockwise` (1), `Colour`, `Background`. Generated in file order along with `Numbers` |
 | `HitMap` | `File` (HitMap.map), `TileLayer`, `HitLayer`, `AnimLayer` (layer names), `HitFill` (Empty), `AnimFill` (Empty). Used by File > New Hit Map (Ctrl+H). A fill is `Empty` or `SetName:value`, where the name is the `Name` of a `Numbers` or `Arrows` line |
-| `Anim` | `FrameRate` (8), `ZeroId` (worked out from the loaded hit map). Anim menu: F8 load hit map, F5 play/stop, F6/F7 slower/faster |
+| `Anim` | `FrameRate` (8), `ZeroId` (worked out from the loaded hit map). Anim menu: F8 load hit map, F5 play/stop, F6/F7 slower/faster, F9 show hits (off, colours, colours + numbers). Hit colours are each set's `Background` |
 | `Pan` | `Key` (Ctrl; also Shift, Alt, None), `Button` (Right; also Middle, Left). Hold the key and drag to scroll the map |
 | `Font` | `File` (GOTHIC.TTF), `Size` (11), `UISize` (16) |
 | `Map` | `Width` (128), `Height` (128), `AddLayers` (0) |

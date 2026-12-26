@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AnimPlayer.h"
+#include "HitOverlay.h"
 
 #include <atomic>
 #include <memory>
@@ -53,9 +54,12 @@ public:
     void showAnimDialog();
     void loadAnim(const std::string& path);
     AnimPlayer m_Player;
+    HitOverlay m_Hits;
+    void setHitMode(HitOverlay::Mode mode);
+    void readHits(const MapDataLayer& tiles, const MapDataLayer& hit);
     int hitMapFill(const std::string& fill) const;
 
-    struct NamedSet { std::string name; int firstId; int from; int count; };
+    struct NamedSet { std::string name; int firstId; int from; int count; SDL_Color colour; };
     std::vector<NamedSet> m_NamedSets;        // generated sets that have a Name
     int m_ImageTileCount = 0;                 // tiles cut from the tile image
     void resizeMap(int w, int h);

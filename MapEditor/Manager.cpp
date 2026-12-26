@@ -208,10 +208,9 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
     // ---- generated tiles go after the images ----
     for (const NumberConfig& n : m_Config.numbers()) {
         const int firstId = m_TileSet->getTileCount();
-        if (!n.name.empty()) {
-            const bool arrow = n.arrows > 0;
-            m_NamedSets.push_back({ n.name, firstId, arrow ? 0 : n.from, arrow ? n.arrows : n.to - n.from + 1 });
-        }
+        const bool arrow = n.arrows > 0;
+        m_NamedSets.push_back({ n.name, firstId, arrow ? 0 : n.from, arrow ? n.arrows : n.to - n.from + 1,
+                                n.background });
         if (n.arrows > 0) {
             if (m_TileSet->addArrows(m_Renderer, n.arrows, n.blanks, n.start, n.clockwise, n.colour, n.background)) {
                 SDL_Log("%d arrows are tile ids %d to %d", n.arrows, firstId, firstId + n.arrows - 1);
@@ -241,6 +240,7 @@ bool Manager::init(const char* title, int appWidth, int appHeight) {
     m_MapView->m_Waypoints = &m_Waypoints;
     m_Player.fps = std::clamp(m_Config.anim().frameRate, 1, 60);
     m_MapView->m_Anim = &m_Player;
+    m_MapView->m_Hits = &m_Hits;
 
     WinMenu::create(m_Window, m_CommandEvent, m_MenuEvent);
     SDL_SetWindowSize(m_Window, appWidth, appHeight);     // the menu bar took some of the client area
@@ -472,6 +472,7 @@ void Manager::onKeyDown(const SDL_Event& e) {
     case SDLK_F6: executeCommand(CMD_ANIM_SLOWER); break;
     case SDLK_F7: executeCommand(CMD_ANIM_FASTER); break;
     case SDLK_F8: executeCommand(CMD_ANIM_LOAD); break;
+    case SDLK_F9: executeCommand(CMD_HITS_OFF + (m_Hits.mode + 1) % 3); break;
     case SDLK_F11:
         SDL_SetWindowFullscreen(m_Window, !(SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN));
         break;
@@ -836,6 +837,11 @@ void Manager::executeCommand(int command) {
 
     switch (command) {
     case CMD_ANIM_LOAD:   showAnimDialog(); break;
+    case CMD_HITS_OFF:
+    case CMD_HITS_COLOURS:
+    case CMD_HITS_NUMBERS:
+        setHitMode((HitOverlay::Mode)(command - CMD_HITS_OFF));
+        break;
     case CMD_ANIM_PLAY:
         if (!m_Player.isLoaded()) {
             showStatus("Load a hit map first (Anim menu or F8)");
@@ -1144,6 +1150,34 @@ void Manager::setAnimRate(int fps) {
     syncMenu();
 }
 
+void Manager::setHitMode(HitOverlay::Mode mode) {
+    if (!m_Hits.isLoaded()) {
+        showStatus("Load a hit map first (Anim menu or F8)");
+        return;
+    }
+    m_Hits.mode = mode;
+    static const char* names[] = { "off", "colours", "colours + numbers" };
+    showStatus(std::string("Hits: ") + names[mode]);
+    syncMenu();
+}
+
+// Note what layer 2 of a hit map says about each art tile.
+void Manager::readHits(const MapDataLayer& tiles, const MapDataLayer& hit) {
+    m_Hits.marks.assign(m_ImageTileCount, {});
+    for (size_t i = 0; i < tiles.data().size(); ++i) {
+        const int art = tiles.data()[i];
+        const int mark = hit.data()[i];
+        if (art < 0 || art >= m_ImageTileCount || art == 1 || mark == 1 || m_Hits.marks[art].tile != 1) continue;
+
+        SDL_Color colour = { 255, 0, 255, 128 };    // magenta: not a generated tile
+        for (const NamedSet& set : m_NamedSets) {
+            if (mark >= set.firstId && mark < set.firstId + set.count) colour = set.colour;
+        }
+        colour.a = std::min<Uint8>(colour.a, 128);  // the art must stay visible
+        m_Hits.marks[art] = { mark, colour };
+    }
+}
+
 void Manager::showAnimDialog() {
     if (m_FileDialogBusy.exchange(true)) return;
     static const SDL_DialogFileFilter filters[] = { { "Map Data Files", "map" }, { "All files", "*" } };
@@ -1166,6 +1200,16 @@ void Manager::loadAnim(const std::string& path) {
     if (!tiles || !anim || anim->getWidth() != tiles->getWidth() || anim->getHeight() != tiles->getHeight()) {
         showMessage("Load failed", "That map has no animation layer (the third layer of a hit map).", true);
         return;
+    }
+
+    const MapDataLayer* hit = hitMap.findLayer(m_Config.hitMap().hitLayer);
+    if (!hit) hit = hitMap.getLayer(1);
+    if (hit && hit->getWidth() == tiles->getWidth() && hit->getHeight() == tiles->getHeight()) {
+        readHits(*tiles, *hit);
+    }
+    else {
+        m_Hits.marks.clear();
+        m_Hits.mode = HitOverlay::Off;
     }
 
     std::vector<std::pair<int, int>> cells;
@@ -1391,6 +1435,7 @@ void Manager::syncMenu() {
     WinMenu::setDrawMode(drawModeCommand(m_DrawMode));
     WinMenu::setPatternChecked(m_BrushAsMask);
     WinMenu::setAnim(m_Player.playing, m_Player.fps);
+    WinMenu::setHits(m_Hits.isLoaded(), m_Hits.mode);
 }
 
 // "Map Editor v2.00 / brush: 3x2 / layer:'First Layer' / map:128x128 -- file.map"

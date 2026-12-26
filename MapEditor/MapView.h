@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AnimPlayer.h"
+#include "HitOverlay.h"
 
 #include <algorithm>
 #include <cmath>
@@ -26,6 +27,7 @@ public:
 
     const WaypointState* m_Waypoints = nullptr;
     const AnimPlayer* m_Anim = nullptr;      // set by Manager
+    const HitOverlay* m_Hits = nullptr;      // set by Manager
 
     // cells (map coordinates) that are greyed out while a brush is being cut from the map
     SDL_Rect m_Highlight = { 0, 0, 0, 0 };
@@ -122,6 +124,10 @@ public:
             }
         }
 
+        if (m_Hits && m_Hits->mode != HitOverlay::Off) {
+            renderHits(renderer);
+        }
+
         // Draw the editor-only waypoint overlay once, above all map layers.
         if (!waypoints.empty()) {
             renderWaypoints(renderer, text, waypoints);
@@ -213,6 +219,36 @@ private:
 
                 const SDL_FRect dst = cellToScreen(x, y);
                 drawTile(renderer, layer.m_TileSet, shown, dst);
+            }
+        }
+    }
+
+    // One mark per cell, from the topmost visible tile that has one.
+    void renderHits(SDL_Renderer* renderer) {
+        const MapDataLayer* base = m_Map->getLayer(0);
+        if (!base) return;
+        int x0, y0, x1, y1;
+        visibleCellRange(x0, y0, x1, y1, *base);
+
+        for (int y = y0; y < y1; ++y) {
+            for (int x = x0; x < x1; ++x) {
+                for (int i = m_Map->layerCount() - 1; i >= 0; --i) {
+                    const MapDataLayer& layer = *m_Map->getLayer(i);
+                    if (!layer.visible || layer.role == MapLayerRole::PathCounter) continue;
+                    const int id = layer.get(x, y);
+                    const HitOverlay::Mark* mark = m_Hits->find(m_Anim ? m_Anim->frame(id) : id);
+                    if (!mark) continue;
+
+                    const SDL_FRect dst = cellToScreen(x, y);
+                    if (m_Hits->mode == HitOverlay::Numbers) {
+                        drawTile(renderer, layer.m_TileSet, mark->tile, dst);
+                    }
+                    else {
+                        SDL_SetRenderDrawColor(renderer, mark->colour.r, mark->colour.g, mark->colour.b, mark->colour.a);
+                        SDL_RenderFillRect(renderer, &dst);
+                    }
+                    break;
+                }
             }
         }
     }

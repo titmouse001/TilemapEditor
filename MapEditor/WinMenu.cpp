@@ -133,6 +133,10 @@ namespace WinMenu {
         for (int i = 0; i < kAnimRateCount; ++i) {
             add(g_AnimMenu, CMD_ANIM_RATE_BASE + i, (std::to_wstring(kAnimRates[i]) + L" fps").c_str());
         }
+        AppendMenuW(g_AnimMenu, MF_SEPARATOR, 0, nullptr);
+        add(g_AnimMenu, CMD_HITS_OFF, L"Hits: Off\tF9 cycles");
+        add(g_AnimMenu, CMD_HITS_COLOURS, L"Hits: Colours");
+        add(g_AnimMenu, CMD_HITS_NUMBERS, L"Hits: Colours + Numbers");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)g_AnimMenu, L"Anim");
 
         HMENU help = CreatePopupMenu();
@@ -151,6 +155,14 @@ namespace WinMenu {
             CheckMenuItem(g_AnimMenu, CMD_ANIM_RATE_BASE + i,
                           MF_BYCOMMAND | (fps == kAnimRates[i] ? MF_CHECKED : MF_UNCHECKED));
         }
+    }
+
+    void setHits(bool loaded, int mode) {
+        if (!g_AnimMenu) return;
+        for (int i = 0; i <= CMD_HITS_NUMBERS - CMD_HITS_OFF; ++i) {
+            EnableMenuItem(g_AnimMenu, CMD_HITS_OFF + i, MF_BYCOMMAND | (loaded ? MF_ENABLED : MF_GRAYED));
+        }
+        CheckMenuRadioItem(g_AnimMenu, CMD_HITS_OFF, CMD_HITS_NUMBERS, CMD_HITS_OFF + mode, MF_BYCOMMAND);
     }
 
     void setLayers(const std::vector<std::string>& names, int current) {

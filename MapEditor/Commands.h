@@ -51,6 +51,9 @@ enum EditorCommand {
     CMD_ANIM_PLAY,              // toggle play / stop
     CMD_ANIM_FASTER,
     CMD_ANIM_SLOWER,
+    CMD_HITS_OFF,               // these three must stay together and in this order
+    CMD_HITS_COLOURS,
+    CMD_HITS_NUMBERS,
     CMD_ANIM_RATE_BASE = 180,   // + index into kAnimRates
 
     CMD_LAYER_SELECT_BASE = 200      // + layer index (0..8)
