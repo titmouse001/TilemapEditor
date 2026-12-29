@@ -178,6 +178,17 @@ public:
         SDL_SetRenderClipRect(renderer, nullptr);
     }
 
+    // The waypoint picked up in waypoint mode, shown under the mouse.
+    void renderCarriedWaypoint(SDL_Renderer* renderer, TextRenderer& text, int number, int cellX, int cellY) {
+        const SDL_Rect clip = m_Frame->clipRect();
+        SDL_SetRenderClipRect(renderer, &clip);
+        const SDL_FRect dst = cellToScreen(cellX, cellY);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 160);
+        SDL_RenderFillRect(renderer, &dst);
+        text.drawCentered(std::to_string(number + 1), dst);
+        SDL_SetRenderClipRect(renderer, nullptr);
+    }
+
 private:
 
     SDL_Point tileSize() const {

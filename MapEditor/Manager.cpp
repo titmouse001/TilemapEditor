@@ -33,6 +33,7 @@ namespace {
         case Manager::eDRAW_SHUFFLE:       return CMD_EDIT_DRAW_RANDOM;
         case Manager::eLINE_JOINED:        return CMD_EDIT_LINE_JOINED;
         case Manager::eLINE_SOLID:         return CMD_EDIT_LINE_SOLID;
+        case Manager::eWAYPOINT:           return CMD_EDIT_WAYPOINTS;
         default:                           return CMD_EDIT_DRAW;
         }
     }
@@ -126,6 +127,25 @@ void Manager::createCursors() {
         0x7F, 0xE6, 0x3F, 0xC6, 0x1F, 0x86, 0x0F, 0x06, 0x02, 0x1F };
     m_CursorFloodFill = SDL_CreateCursor(data, mask, 16, 15, 7, 7);
     if (!m_CursorFloodFill) m_CursorFloodFill = m_CursorCrossHair;
+
+    // Waypoint mode: a black ring and dot, edged in white so it shows on any tile.
+    constexpr int kSize = 24;
+    constexpr int kCentre = 11;
+    Uint8 wpData[kSize * kSize / 8] = {};
+    Uint8 wpMask[kSize * kSize / 8] = {};
+    for (int y = 0; y < kSize; ++y) {
+        for (int x = 0; x < kSize; ++x) {
+            const float r = std::hypot((float)(x - kCentre), (float)(y - kCentre));
+            const bool black = std::fabs(r - 8.0f) <= 0.8f || r <= 1.6f;
+            const bool edge = std::fabs(r - 8.0f) <= 1.9f || r <= 2.9f;
+            const int index = y * (kSize / 8) + x / 8;
+            const Uint8 bit = (Uint8)(0x80 >> (x % 8));
+            if (black) wpData[index] |= bit;
+            if (black || edge) wpMask[index] |= bit;
+        }
+    }
+    m_CursorWaypoint = SDL_CreateCursor(wpData, wpMask, kSize, kSize, kCentre, kCentre);
+    if (!m_CursorWaypoint) m_CursorWaypoint = m_CursorCrossHair;
 }
 
 bool Manager::init(const char* title, int appWidth, int appHeight) {
@@ -268,6 +288,8 @@ void Manager::shutdown() {
     if (m_Window) { SDL_DestroyWindow(m_Window); m_Window = nullptr; }
 
     if (m_CursorFloodFill && m_CursorFloodFill != m_CursorCrossHair) SDL_DestroyCursor(m_CursorFloodFill);
+    if (m_CursorWaypoint && m_CursorWaypoint != m_CursorCrossHair) SDL_DestroyCursor(m_CursorWaypoint);
+    m_CursorWaypoint = nullptr;
     if (m_CursorDefault) SDL_DestroyCursor(m_CursorDefault);
     if (m_CursorCrossHair) SDL_DestroyCursor(m_CursorCrossHair);
     if (m_CursorResize) SDL_DestroyCursor(m_CursorResize);
@@ -443,6 +465,7 @@ void Manager::onKeyDown(const SDL_Event& e) {
     case SDLK_SPACE: {
         if (MapDataLayer* layer = m_Map->current()) {
             layer->visible = !layer->visible;
+            checkWaypointLayer();
             syncMenu();
             updateTitle();
         }
@@ -458,6 +481,7 @@ void Manager::onKeyDown(const SDL_Event& e) {
     case SDLK_MINUS: case SDLK_KP_MINUS: executeCommand(CMD_VIEW_ZOOM_OUT); break;
     case SDLK_U: executeCommand(CMD_EDIT_UNDO); break;
     case SDLK_N:
+        leaveWaypointMode();
         // step the left brush on to the next tile id(s) - handy for browsing the tile set
         if (!m_Brush[0].empty()) {
             m_Brush[0].increment(1);
@@ -466,7 +490,8 @@ void Manager::onKeyDown(const SDL_Event& e) {
         break;
     case SDLK_W: waypointCommand(0); break;         // place new
     case SDLK_E: waypointCommand(1); break;         // move existing
-    case SDLK_T: fillPathCounter(); break;          // create increment count path
+    case SDLK_T: executeCommand(CMD_EDIT_PATH_COUNTER); break;   // create increment count path
+    case SDLK_Q: toggleWaypointMode(); break;
     case SDLK_F1: executeCommand(CMD_HELP_HELP); break;
     case SDLK_F5: executeCommand(CMD_ANIM_PLAY); break;
     case SDLK_F6: executeCommand(CMD_ANIM_SLOWER); break;
@@ -522,6 +547,7 @@ void Manager::onMouseDown(const SDL_Event& e) {
 
     // tile picker: drag out a rectangle of tiles, it becomes the left or right brush
     if (mouseInPicker()) {
+        leaveWaypointMode();            // choosing tiles means drawing again
         m_Interaction = Interaction::Picker;
         m_ActiveBrush = side;
         m_TilePickerView->beginMarkingArea((int)m_MouseX, (int)m_MouseY);
@@ -541,6 +567,11 @@ void Manager::onMouseDown(const SDL_Event& e) {
                 std::clamp(cell.y, 0, m_Map->current()->getHeight() - 1) };
             updateCutHighlight(cell);
             return;
+        }
+
+        if (m_DrawMode == eWAYPOINT) {
+            if (button == SDL_BUTTON_LEFT) beginWaypointPress(cell);
+            return;             // no brush painting in this mode
         }
 
         if (!isEditable(m_Map->current())) {
@@ -603,6 +634,9 @@ void Manager::onMouseMotion(const SDL_Event& e) {
     case Interaction::Line:
         m_LineEnd = m_MapView->screenToCell(m_MouseX, m_MouseY);
         break;
+    case Interaction::Waypoint:
+        dragWaypoint(m_MapView->screenToCell(m_MouseX, m_MouseY));
+        break;
     case Interaction::Draw: {
         const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
         if (cell.x != m_LastCell.x || cell.y != m_LastCell.y) {
@@ -640,6 +674,10 @@ void Manager::onMouseUp(const SDL_Event& e) {
     case Interaction::Line:
         m_LineEnd = m_MapView->screenToCell(m_MouseX, m_MouseY);
         commitLine();
+        break;
+    case Interaction::Waypoint:
+        dragWaypoint(m_MapView->screenToCell(m_MouseX, m_MouseY));
+        endWaypointPress();
         break;
     default:
         break;
@@ -714,6 +752,8 @@ void Manager::applyBrushAt(int cx, int cy) {
     case eLINE_JOINED:
     case eLINE_SOLID:
         break;              // lines are drawn when the button is released, see commitLine()
+    case eWAYPOINT:
+        break;              // no brush, see beginWaypointPress()
     }
 }
 
@@ -770,7 +810,8 @@ void Manager::commitLine() {
 void Manager::cancelInteraction() {
     switch (m_Interaction) {
     case Interaction::Draw:
-        m_Undo.endStroke();             // keep what was painted so far as one undo step
+    case Interaction::Waypoint:
+        m_Undo.endStroke();             // keep what was done so far as one undo step
         break;
     case Interaction::Cut:
         m_MapView->m_HasHighlight = false;
@@ -881,22 +922,27 @@ void Manager::executeCommand(int command) {
     case CMD_EDIT_DRAW_RANDOM: setDrawMode(eDRAW_SHUFFLE); break;
     case CMD_EDIT_LINE_JOINED: setDrawMode(eLINE_JOINED); break;
     case CMD_EDIT_LINE_SOLID:  setDrawMode(eLINE_SOLID); break;
-    case CMD_EDIT_PATTERN:     toggleBrushAsMask(); break;
+    case CMD_EDIT_PATTERN:     leaveWaypointMode(); toggleBrushAsMask(); break;
+    case CMD_EDIT_WAYPOINTS:   enterWaypointMode(); break;
+    case CMD_EDIT_PATH_COUNTER: fillPathCounter(); break;
 
     case CMD_VIEW_ZOOM_IN:     zoom(1); break;
     case CMD_VIEW_ZOOM_OUT:    zoom(-1); break;
     case CMD_VIEW_ZOOM_RESET:  zoom(0); break;
 
     case CMD_BRUSH_PICK:
+        leaveWaypointMode();
         m_CutMode = true;
         updateCursor();
         break;
     case CMD_BRUSH_SHUFFLE_LEFT:
+        leaveWaypointMode();
         m_Brush[0].shuffle(m_Rng);
         m_ActiveBrush = 0;
         m_TilePickerView->clearSelection(false);
         break;
     case CMD_BRUSH_SHUFFLE_RIGHT:
+        leaveWaypointMode();
         m_Brush[1].shuffle(m_Rng);
         m_ActiveBrush = 1;
         m_TilePickerView->clearSelection(true);
@@ -906,6 +952,7 @@ void Manager::executeCommand(int command) {
     case CMD_LAYER_REMOVE: removeLayer(); break;
     case CMD_LAYER_HIDE:
         m_Map->current()->visible = false;
+        checkWaypointLayer();
         syncMenu();
         updateTitle();
         break;
@@ -926,7 +973,7 @@ void Manager::executeCommand(int command) {
             { "Height:", std::to_string(m_Map->getHeight()) } });
         break;
     }
-    case CMD_MAP_FILL_EDGE: fillEdge(); break;
+    case CMD_MAP_FILL_EDGE: leaveWaypointMode(); fillEdge(); break;
 
     case CMD_HELP_HELP:
         m_Help.open(m_Window, m_FontPath, m_UIFontSize);
@@ -954,12 +1001,17 @@ void Manager::onDialogOk() {
 }
 
 void Manager::setDrawMode(DrawMode mode) {
+    cancelInteraction();
+    if (m_DrawMode == eWAYPOINT && mode != eWAYPOINT) {
+        returnCarriedWaypoint();
+    }
     m_DrawMode = mode;
     syncMenu();
     updateCursor();
 }
 
 void Manager::undo() {
+    if (m_Interaction == Interaction::Waypoint) cancelInteraction();
     if (m_Undo.undo()) {
         recalcWaypointCounter();
     }
@@ -969,8 +1021,10 @@ void Manager::selectLayer(int index) {
     if (index < 0 || index >= m_Map->layerCount()) {
         return;
     }
+    if (m_Interaction == Interaction::Waypoint) cancelInteraction();
     m_Undo.endStroke();
     m_Map->currentLayer = index;
+    checkWaypointLayer();
     syncMenu();
     updateTitle();
 }
@@ -995,6 +1049,7 @@ void Manager::addLayer() {
     MapDataLayer& layer = *m_Map->addLayer(name, m_TileSet.get(), m_Map->getWidth(), m_Map->getHeight());
     applyLayerConfig(layer);
     m_Map->currentLayer = m_Map->layerCount() - 1;
+    checkWaypointLayer();
     syncMenu();
     updateTitle();
 }
@@ -1010,6 +1065,7 @@ void Manager::removeLayer() {
     m_Undo.clear();
     m_Map->removeLayer(m_Map->currentLayer);
     recalcWaypointCounter();
+    checkWaypointLayer();
     syncMenu();
     updateTitle();
 }
@@ -1080,6 +1136,7 @@ void Manager::createNewMap(int w, int h, bool addConfiguredLayers) {
     m_MapView->m_Frame->scrollOffset = { 0, 0 };
     m_MapView->clampScroll();
     recalcWaypointCounter();
+    checkWaypointLayer();
     syncMenu();
     updateTitle();
 }
@@ -1138,6 +1195,7 @@ void Manager::createHitMap() {
     m_MapView->m_Frame->scrollOffset = { 0, 0 };
     m_MapView->clampScroll();
     recalcWaypointCounter();
+    checkWaypointLayer();
     syncMenu();
     updateTitle();
 }
@@ -1265,7 +1323,7 @@ bool Manager::isEditable(MapDataLayer* layer) {
 void Manager::setLayerLocked(bool locked) {
     MapDataLayer* layer = m_Map->current();
     if (!layer) return;
-    if (locked && m_Interaction == Interaction::Draw) {
+    if (locked && (m_Interaction == Interaction::Draw || m_Interaction == Interaction::Waypoint)) {
         cancelInteraction();            // stop a stroke that is in progress
     }
     layer->locked = locked;
@@ -1285,6 +1343,7 @@ void Manager::resizeMap(int w, int h) {
     m_Map->resizeAll(w, h);
     m_Map->currentLayer = 0;            // the old editor also went back to the first layer
     m_MapView->clampScroll();
+    checkWaypointLayer();
     syncMenu();
     updateTitle();
 }
@@ -1303,7 +1362,7 @@ void Manager::recalcWaypointCounter() {
 }
 
 void Manager::waypointCommand(int which) {
-    if (!mouseInMap() || !m_Waypoints.enabled()) {
+    if (!mouseInMap() || !m_Waypoints.enabled() || m_Interaction == Interaction::Waypoint) {
         return;
     }
     const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
@@ -1316,8 +1375,116 @@ void Manager::waypointCommand(int which) {
         return;
     }
     UndoScope scope(m_Undo, layer);
-    if (which == 0) Waypoints::place(*layer, cell.x, cell.y, m_Waypoints);
-    else            Waypoints::relocate(*layer, cell.x, cell.y, m_Waypoints);
+    if (which == 0) {
+        Waypoints::place(*layer, cell.x, cell.y, m_Waypoints);
+        return;
+    }
+    const bool wasCarrying = m_Waypoints.toMove != 0;
+    if (Waypoints::relocate(*layer, cell.x, cell.y, m_Waypoints) && !wasCarrying) {
+        m_CarryLayer = layer->name;
+        m_CarryFrom = cell;
+    }
+}
+
+// ---- waypoint draw mode ----
+
+void Manager::enterWaypointMode() {
+    MapDataLayer* layer = m_Map->findLayer(MapLayerRole::Waypoints);
+    if (!layer) {
+        showStatus("No layer is configured as Waypoints (Configuration.xml)");
+        return;
+    }
+    layer->visible = true;              // no point editing what can't be seen
+    for (int i = 0; i < m_Map->layerCount(); ++i) {
+        if (m_Map->getLayer(i) == layer) selectLayer(i);
+    }
+    m_CutMode = false;
+    m_MapView->m_HasHighlight = false;
+    if (m_DrawMode != eWAYPOINT) m_ModeBeforeWaypoints = m_DrawMode;
+    setDrawMode(eWAYPOINT);
+    syncMenu();
+    updateTitle();
+    updateCursor();
+}
+
+void Manager::toggleWaypointMode() {
+    if (m_DrawMode == eWAYPOINT) leaveWaypointMode();
+    else                         enterWaypointMode();
+}
+
+void Manager::leaveWaypointMode() {
+    if (m_DrawMode == eWAYPOINT) setDrawMode(m_ModeBeforeWaypoints);
+}
+
+void Manager::checkWaypointLayer() {
+    const MapDataLayer* layer = m_Map->current();
+    if (!layer || layer->role != MapLayerRole::Waypoints || !layer->visible) {
+        leaveWaypointMode();
+    }
+}
+
+// A carried waypoint is off the map, so it must not be left behind when the mode ends.
+void Manager::returnCarriedWaypoint() {
+    MapDataLayer* layer = m_Map->findLayer(m_CarryLayer);
+    if (m_Waypoints.toMove == 0 || !layer || !layer->inBounds(m_CarryFrom.x, m_CarryFrom.y) ||
+        layer->get(m_CarryFrom.x, m_CarryFrom.y) >= m_Waypoints.baseValue) {
+        return;
+    }
+    UndoScope scope(m_Undo, layer);
+    Waypoints::relocate(*layer, m_CarryFrom.x, m_CarryFrom.y, m_Waypoints);    // refused if locked
+}
+
+// Press on a waypoint: wait to see whether it is a click or a drag.
+// Anything else: 'E' if a waypoint is being carried, otherwise 'W'.
+void Manager::beginWaypointPress(SDL_Point cell) {
+    MapDataLayer* layer = m_Map->current();
+    const bool carrying = m_Waypoints.toMove != 0;
+    const int id = layer ? layer->get(cell.x, cell.y) : -1;
+    const bool onWaypoint = layer && layer->role == MapLayerRole::Waypoints &&
+                            m_Waypoints.enabled() && id >= m_Waypoints.baseValue;
+
+    if (carrying || !onWaypoint) {
+        waypointCommand(carrying ? 1 : 0);
+        return;
+    }
+    if (!isEditable(layer)) {
+        return;
+    }
+    m_Undo.beginStroke(layer);          // the whole drag is one undo step
+    m_Interaction = Interaction::Waypoint;
+    m_DragId = id;
+    m_DragCell = cell;
+    m_DragMoved = false;
+}
+
+// Moves the waypoint with the mouse.  It never lands on another waypoint or off the map.
+void Manager::dragWaypoint(SDL_Point cell) {
+    MapDataLayer* layer = m_Map->current();
+    if (!layer || layer->get(m_DragCell.x, m_DragCell.y) != m_DragId) {
+        return;                         // the map changed under us
+    }
+    if (cell.x != m_DragCell.x || cell.y != m_DragCell.y) {
+        m_DragMoved = true;             // a drag, even if it can't go there
+    }
+    if (!layer->inBounds(cell.x, cell.y) || layer->get(cell.x, cell.y) >= m_Waypoints.baseValue) {
+        return;
+    }
+    layer->set(m_DragCell.x, m_DragCell.y, 1);      // the transparent block, as 'E' leaves behind
+    layer->set(cell.x, cell.y, m_DragId);
+    m_DragCell = cell;
+}
+
+void Manager::endWaypointPress() {
+    m_Undo.endStroke();
+    m_Interaction = Interaction::None;
+    MapDataLayer* layer = m_Map->current();
+    if (!m_DragMoved && layer && layer->get(m_DragCell.x, m_DragCell.y) == m_DragId) {
+        UndoScope scope(m_Undo, layer);             // a click: pick it up, like 'E'
+        if (Waypoints::relocate(*layer, m_DragCell.x, m_DragCell.y, m_Waypoints)) {
+            m_CarryLayer = layer->name;
+            m_CarryFrom = m_DragCell;
+        }
+    }
 }
 
 void Manager::fillPathCounter() {
@@ -1414,6 +1581,7 @@ bool Manager::loadFromFile(const std::string& path) {
     m_MapView->m_Frame->scrollOffset = { sx, sy };
     m_MapView->clampScroll();
     recalcWaypointCounter();
+    checkWaypointLayer();
     syncMenu();
     updateTitle();
     return true;
@@ -1434,7 +1602,7 @@ void Manager::showAbout() {
         m_AppTitle + "\n\n"
         "Built using C++ / SDL3\n"
         "with the additional libs SDL3_image and SDL3_ttf\n\n"
-        "2013 - Paul Overy  (ported to SDL3)", false);
+        "2013 - Paul Overy  (ported to SDL3 - 2026)", false);
 }
 
 void Manager::syncMenu() {
@@ -1486,6 +1654,9 @@ void Manager::updateCursor() {
     else if (mouseInMap()) {
         const bool filling = isFillMode() && !m_CutMode;
         wanted = filling ? m_CursorFloodFill : m_CursorCrossHair;
+        if (m_DrawMode == eWAYPOINT && !m_CutMode) {
+            wanted = m_CursorWaypoint;
+        }
         if (!m_CutMode && m_Map->current() && m_Map->current()->locked) {
             wanted = m_CursorLocked;        // can't draw here
         }
@@ -1529,9 +1700,12 @@ void Manager::drawStatusBar() {
         status += "  |  brush " + std::string(m_ActiveBrush ? "R " : "L ") +
                   std::to_string(brush.width) + "x" + std::to_string(brush.height);
     }
-    static const char* modeNames[] = { "Draw", "Fill", "Draw random", "Fill random", "Line (joined)", "Line (overlap)" };
+    static const char* modeNames[] = { "Draw", "Fill", "Draw random", "Fill random", "Line (joined)", "Line (overlap)", "Waypoints" };
     status += "  |  " + std::string(modeNames[m_DrawMode]);
     if (m_BrushAsMask) status += " +pattern";
+    if (m_Waypoints.toMove != 0) {
+        status += "  |  carrying waypoint " + std::to_string(m_Waypoints.toMove - m_Waypoints.baseValue + 1);
+    }
     status += "  |  zoom " + std::to_string((int)std::lround(m_MapView->getScale() * 100)) + "%";
     if (m_CutMode) status += "  |  PICK BRUSH: drag over the map";
     m_Text.draw(status, bar.x + 6, bar.y + 2);
@@ -1567,11 +1741,17 @@ void Manager::run() {
     m_TilePickerView->render(m_Renderer);
 
     // preview of what a click would stamp
-    const bool previewMode = !isFillMode() && !m_Map->current()->locked;
+    const bool previewMode = !isFillMode() && m_DrawMode != eWAYPOINT && !m_Map->current()->locked;
     if (mouseInMap() && m_Interaction == Interaction::None && !m_CutMode && previewMode && !m_Dialog.isOpen()) {
         const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
         if (m_BrushAsMask) m_MapView->renderTileOverlay(m_Renderer, activeBrush().sample(cell.x, cell.y), cell.x, cell.y);
         else               m_MapView->renderBrush(m_Renderer, activeBrush(), cell.x, cell.y);
+    }
+    // the carried waypoint follows the mouse
+    if (m_DrawMode == eWAYPOINT && m_Waypoints.toMove != 0 && mouseInMap() && !m_Dialog.isOpen()) {
+        const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
+        m_MapView->renderCarriedWaypoint(m_Renderer, m_SmallText,
+                                         m_Waypoints.toMove - m_Waypoints.baseValue, cell.x, cell.y);
     }
     if (m_Interaction == Interaction::Line) {
         const TileClipboard& brush = m_Brush[m_InteractionSide];

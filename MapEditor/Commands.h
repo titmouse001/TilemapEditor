@@ -22,7 +22,9 @@ enum EditorCommand {
     CMD_EDIT_DRAW_RANDOM,
     CMD_EDIT_LINE_JOINED,       // straight line, brushes chained end to end
     CMD_EDIT_LINE_SOLID,        // straight line, brush stamped on every cell (overlapping)
+    CMD_EDIT_WAYPOINTS,         // draw mode: click / drag waypoints (keep with the modes above)
     CMD_EDIT_PATTERN,           // toggle: brush is used as a repeating tile mask
+    CMD_EDIT_PATH_COUNTER,      // build the path counter from the waypoints
 
     CMD_BRUSH_PICK = 120,
     CMD_BRUSH_SHUFFLE_LEFT,

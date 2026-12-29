@@ -80,7 +80,7 @@ namespace WinMenu {
         add(file, CMD_FILE_EXIT, L"Exit");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)file, L"File");
 
-        // The radio group (Fill .. Line Overlap) must stay contiguous, see setDrawMode().
+        // The radio group (Fill .. Waypoints) must stay contiguous, see setDrawMode().
         g_EditMenu = CreatePopupMenu();
         add(g_EditMenu, CMD_EDIT_UNDO, L"Undo\tCtrl+Z / U");
         AppendMenuW(g_EditMenu, MF_SEPARATOR, 0, nullptr);
@@ -92,6 +92,9 @@ namespace WinMenu {
         add(g_EditMenu, CMD_EDIT_LINE_SOLID, L"Line (Overlap)");
         AppendMenuW(g_EditMenu, MF_SEPARATOR, 0, nullptr);
         add(g_EditMenu, CMD_EDIT_PATTERN, L"Brush As Pattern\tM");
+        AppendMenuW(g_EditMenu, MF_SEPARATOR, 0, nullptr);
+        add(g_EditMenu, CMD_EDIT_WAYPOINTS, L"Waypoints\tQ");
+        add(g_EditMenu, CMD_EDIT_PATH_COUNTER, L"Build Path Counter\tT");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)g_EditMenu, L"Edit");
 
         HMENU brush = CreatePopupMenu();
@@ -182,7 +185,7 @@ namespace WinMenu {
 
     void setDrawMode(int command) {
         if (!g_EditMenu) return;
-        CheckMenuRadioItem(g_EditMenu, CMD_EDIT_FILL, CMD_EDIT_LINE_SOLID, command, MF_BYCOMMAND);
+        CheckMenuRadioItem(g_EditMenu, CMD_EDIT_FILL, CMD_EDIT_WAYPOINTS, command, MF_BYCOMMAND);
     }
 
     void setPatternChecked(bool checked) {

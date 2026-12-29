@@ -19,6 +19,7 @@ Needs C++20.
 | 1-9 | choose layer | Space | hide / show current layer |
 | P | Pick Brush (drag over the map, Esc cancels) | U / Ctrl+Z | undo |
 | N | step left brush to next tile ids | W / E / T | waypoint place / relocate / build path counter |
+| Q | Waypoints mouse mode (also in the Edit menu) |
 | Ctrl+N / O / S | new / open / save | F1 Help window | F11 fullscreen |
 | + / - , Ctrl+Wheel | zoom the map in / out (around the mouse) | Ctrl+0 | reset zoom to the configured default |
 | L | Line tool (joined) | M | toggle "Brush As Pattern" |

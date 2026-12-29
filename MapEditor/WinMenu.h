@@ -16,7 +16,7 @@ namespace WinMenu {
     // menuEventType:    user.code = 1 when a menu opens, 0 when it closes
     void create(SDL_Window* window, Uint32 commandEventType, Uint32 menuEventType);
     void setLayers(const std::vector<std::string>& names, int current);
-    void setDrawMode(int command);      // one of CMD_EDIT_FILL ... CMD_EDIT_LINE_SOLID
+    void setDrawMode(int command);      // one of CMD_EDIT_FILL ... CMD_EDIT_WAYPOINTS
     void setPatternChecked(bool checked);
     void setAnim(bool playing, int fps);
     void setHits(bool loaded, int mode);

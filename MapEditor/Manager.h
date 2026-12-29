@@ -30,7 +30,7 @@
 class Manager : private SingletonClient {
 public:
 
-    enum DrawMode { eDRAW, eFLOOD_FILL, eDRAW_SHUFFLE, eFLOOD_FILL_SHUFFLE, eLINE_JOINED, eLINE_SOLID };
+    enum DrawMode { eDRAW, eFLOOD_FILL, eDRAW_SHUFFLE, eFLOOD_FILL_SHUFFLE, eLINE_JOINED, eLINE_SOLID, eWAYPOINT };
 
     // ---- life cycle (called from main.cpp) ----
     bool init(const char* title, int width, int height);
@@ -83,7 +83,7 @@ public:
 
 private:
 
-    enum class Interaction { None, Splitter, Picker, Cut, Draw, Line, Pan };
+    enum class Interaction { None, Splitter, Picker, Cut, Draw, Line, Pan, Waypoint };
 
     // setup helpers
     std::string resolvePath(const std::string& name) const;
@@ -126,6 +126,14 @@ private:
     void recalcWaypointCounter();
     void waypointCommand(int which);              // 0 place, 1 relocate
     void fillPathCounter();
+    void toggleWaypointMode();
+    void enterWaypointMode();                     // also selects the Waypoints layer
+    void leaveWaypointMode();                     // back to the mode used before (no-op otherwise)
+    void checkWaypointLayer();                    // leave if the Waypoints layer isn't what we're on
+    void returnCarriedWaypoint();                 // put a picked up waypoint back where it was
+    void beginWaypointPress(SDL_Point cell);
+    void dragWaypoint(SDL_Point cell);
+    void endWaypointPress();
     void addLayer();
     void removeLayer();
     void clearCurrentLayer();
@@ -168,6 +176,7 @@ private:
     SDL_Cursor* m_CursorFloodFill = nullptr;
     SDL_Cursor* m_CursorResize = nullptr;
     SDL_Cursor* m_CursorLocked = nullptr;
+    SDL_Cursor* m_CursorWaypoint = nullptr; // circle with a dot in the middle
     SDL_Cursor* m_CursorCurrent = nullptr;
 
     SDL_Texture* m_CheckerMap = nullptr;
@@ -199,6 +208,12 @@ private:
 
     UndoManager m_Undo;
     WaypointState m_Waypoints;
+    DrawMode m_ModeBeforeWaypoints = eDRAW;
+    std::string m_CarryLayer;               // where the carried waypoint came from
+    SDL_Point m_CarryFrom = { 0, 0 };
+    int m_DragId = 0;                       // waypoint under the pressed button
+    SDL_Point m_DragCell = { 0, 0 };        // where it is now
+    bool m_DragMoved = false;               // false on release = a click, so pick it up
     std::mt19937 m_Rng{ std::random_device{}() };
 
     int m_PickerColumns = 20;
