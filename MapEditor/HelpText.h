@@ -93,7 +93,8 @@ inline const std::vector<HelpLine>& getHelpText() {
                               "drawn as numbered black boxes joined by yellow lines." },
         { HelpStyle::Bullet,  "{E} - picks up the waypoint under the mouse. Press {E} again elsewhere to put it down." },
         { HelpStyle::Bullet,  "{T} - builds the path counter: waypoints become distance numbers on the PathCounter layer. Both layers "
-                              "must exist and PathCounter must not be locked. Waypoints work in groups of four, two on each side of the track." },
+                              "must exist and PathCounter must not be locked. Place waypoints in pairs, one on each side of the track, going round in the "
+                              "direction of the race. The first pair is the start line. Add more pairs on tight corners." },
 
         { HelpStyle::Heading, "Configuration.xml" },
         { HelpStyle::Bullet,  "Tiles - Image, Width, Height. Numbers and Arrows - generated tiles, ids carry on after the image." },

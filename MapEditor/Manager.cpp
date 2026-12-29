@@ -1332,7 +1332,11 @@ void Manager::fillPathCounter() {
         return;
     }
     UndoScope scope(m_Undo, target);
-    Waypoints::fillPathCounter(*source, *target, m_Waypoints.baseValue);
+    const int lapLength = Waypoints::fillPathCounter(*source, *target, m_Waypoints.baseValue);
+    if (lapLength > 0) {
+        const std::string message = "Path counter built, length " + std::to_string(lapLength);
+        showStatus(message);
+    }
 }
 
 // ---------------------------------------------------------------------------------

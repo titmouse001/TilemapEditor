@@ -39,6 +39,7 @@ namespace Waypoints {
     // Highest waypoint id on the layer, or -1 if it has none.
     int highestId(const MapDataLayer& layer, int baseValue);
 
-    // 'T' - walk the waypoint outline filling with a incrementing numbers
-    void fillPathCounter(const MapDataLayer& source, MapDataLayer& target, int baseValue);
+    // 'T' - fill the track between the waypoint pairs with the distance from the start line,
+    // counting up from 2.  Returns the length of the track (0 if nothing was built).
+    int fillPathCounter(const MapDataLayer& source, MapDataLayer& target, int baseValue);
 }
