@@ -924,7 +924,7 @@ void Manager::executeCommand(int command) {
     case CMD_EDIT_LINE_SOLID:  setDrawMode(eLINE_SOLID); break;
     case CMD_EDIT_PATTERN:     leaveWaypointMode(); toggleBrushAsMask(); break;
     case CMD_EDIT_WAYPOINTS:   enterWaypointMode(); break;
-    case CMD_EDIT_PATH_COUNTER: fillPathCounter(); break;
+   // case CMD_EDIT_PATH_COUNTER: fillPathCounter(); break;
 
     case CMD_VIEW_ZOOM_IN:     zoom(1); break;
     case CMD_VIEW_ZOOM_OUT:    zoom(-1); break;
@@ -1304,7 +1304,7 @@ int Manager::configuredLayerCount() const {
 // Neither is stored in .map files.  Layers without a line stay normal and unlocked.
 void Manager::applyLayerConfig(MapDataLayer& layer) {
     const LayerConfig* config = m_Config.findLayer(layer.name);
-    layer.role = config ? config->role : MapLayerRole::Normal;
+   // layer.role = config ? config->role : MapLayerRole::Normal;
     if (config && config->locked) {
         layer.locked = true;
     }
@@ -1353,7 +1353,8 @@ void Manager::resizeMap(int w, int h) {
 void Manager::recalcWaypointCounter() {
     int highest = -1;
     for (const auto& layer : m_Map->layers) {
-        if (layer->role == MapLayerRole::Waypoints) {
+      //  if (layer->role == MapLayerRole::Waypoints) {
+       if (layer->name == "counterTemp") {
             highest = std::max(highest, Waypoints::highestId(*layer, m_Waypoints.baseValue));
         }
     }
@@ -1367,10 +1368,16 @@ void Manager::waypointCommand(int which) {
     }
     const SDL_Point cell = m_MapView->screenToCell(m_MouseX, m_MouseY);
     MapDataLayer* layer = m_Map->current();
-    if (!layer || layer->role != MapLayerRole::Waypoints) {
-        showStatus("Select the layer configured as Waypoints first");
+    //if (!layer || layer->role != MapLayerRole::Waypoints) {
+    //    showStatus("Select the layer configured as Waypoints first");
+    //    return;
+    //}
+    if (!layer || layer->name != "counterTemp") {
+        showStatus("Select the Waypoints layer first");
         return;
     }
+
+
     if (!isEditable(layer)) {
         return;
     }
@@ -1389,36 +1396,58 @@ void Manager::waypointCommand(int which) {
 // ---- waypoint draw mode ----
 
 void Manager::enterWaypointMode() {
-    MapDataLayer* layer = m_Map->findLayer(MapLayerRole::Waypoints);
-    if (!layer) {
-        showStatus("No layer is configured as Waypoints (Configuration.xml)");
-        return;
+  // MapDataLayer* layer = m_Map->findLayer(MapLayerRole::Waypoints);
+  MapDataLayer* layer = m_Map->findLayer("counterTemp");
+
+  if (!layer) {
+    showStatus("No layer is configured as Waypoints (Configuration.xml)");
+    return;
+  }
+  layer->visible = true;  // no point editing what can't be seen
+  for (int i = 0; i < m_Map->layerCount(); ++i) {
+    if (m_Map->getLayer(i) == layer) {
+      selectLayer(i);
     }
-    layer->visible = true;              // no point editing what can't be seen
-    for (int i = 0; i < m_Map->layerCount(); ++i) {
-        if (m_Map->getLayer(i) == layer) selectLayer(i);
-    }
-    m_CutMode = false;
-    m_MapView->m_HasHighlight = false;
-    if (m_DrawMode != eWAYPOINT) m_ModeBeforeWaypoints = m_DrawMode;
-    setDrawMode(eWAYPOINT);
-    syncMenu();
-    updateTitle();
-    updateCursor();
+  }
+  m_CutMode = false;
+  m_MapView->m_HasHighlight = false;
+  if (m_DrawMode != eWAYPOINT) {
+    m_ModeBeforeWaypoints = m_DrawMode;
+  }
+  setDrawMode(eWAYPOINT);
+  syncMenu();
+  updateTitle();
+  updateCursor();
 }
 
 void Manager::toggleWaypointMode() {
-    if (m_DrawMode == eWAYPOINT) leaveWaypointMode();
-    else                         enterWaypointMode();
+ 
+  static int last = 0;
+
+  if (m_DrawMode == eWAYPOINT) {
+    leaveWaypointMode();
+    m_Map->currentLayer = last;
+    syncMenu();
+    updateTitle();
+  } else {
+    last= m_Map->currentLayer;
+    enterWaypointMode();
+  }
 }
 
 void Manager::leaveWaypointMode() {
-    if (m_DrawMode == eWAYPOINT) setDrawMode(m_ModeBeforeWaypoints);
+  if (m_DrawMode == eWAYPOINT) {
+    setDrawMode(m_ModeBeforeWaypoints);
+  }
 }
 
 void Manager::checkWaypointLayer() {
+//    const MapDataLayer* layer = m_Map->current();
+  //  if (!layer || layer->role != MapLayerRole::Waypoints || !layer->visible) {
+  //      leaveWaypointMode();
+  //  }
     const MapDataLayer* layer = m_Map->current();
-    if (!layer || layer->role != MapLayerRole::Waypoints || !layer->visible) {
+    if (!layer || layer->name != "counterTemp" || !layer->visible) {
         leaveWaypointMode();
     }
 }
@@ -1440,8 +1469,12 @@ void Manager::beginWaypointPress(SDL_Point cell) {
     MapDataLayer* layer = m_Map->current();
     const bool carrying = m_Waypoints.toMove != 0;
     const int id = layer ? layer->get(cell.x, cell.y) : -1;
-    const bool onWaypoint = layer && layer->role == MapLayerRole::Waypoints &&
-                            m_Waypoints.enabled() && id >= m_Waypoints.baseValue;
+//    const bool onWaypoint = layer && layer->role == MapLayerRole::Waypoints &&
+ //                           m_Waypoints.enabled() && id >= m_Waypoints.baseValue;
+
+    const bool onWaypoint = layer && layer->name == "counterTemp" &&
+        m_Waypoints.enabled() && id >= m_Waypoints.baseValue;
+
 
     if (carrying || !onWaypoint) {
         waypointCommand(carrying ? 1 : 0);
@@ -1487,24 +1520,24 @@ void Manager::endWaypointPress() {
     }
 }
 
-void Manager::fillPathCounter() {
-    MapDataLayer* source = m_Map->findLayer(MapLayerRole::Waypoints);
-    MapDataLayer* target = m_Map->findLayer(MapLayerRole::PathCounter);
-    if (!source || !target) {
-        showMessage("Path counter",
-            "Configure one layer as Waypoints and another as PathCounter in Configuration.xml.", true);
-        return;
-    }
-    if (!isEditable(target)) {
-        return;
-    }
-    UndoScope scope(m_Undo, target);
-    const int lapLength = Waypoints::fillPathCounter(*source, *target, m_Waypoints.baseValue);
-    if (lapLength > 0) {
-        const std::string message = "Path counter built, length " + std::to_string(lapLength);
-        showStatus(message);
-    }
-}
+//void Manager::fillPathCounter() {
+//    MapDataLayer* source = m_Map->findLayer(MapLayerRole::Waypoints);
+//    MapDataLayer* target = m_Map->findLayer(MapLayerRole::PathCounter);
+//    if (!source || !target) {
+//        showMessage("Path counter",
+//            "Configure one layer as Waypoints and another as PathCounter in Configuration.xml.", true);
+//        return;
+//    }
+//    if (!isEditable(target)) {
+//        return;
+//    }
+//    UndoScope scope(m_Undo, target);
+//    const int lapLength = Waypoints::fillPathCounter(*source, *target, m_Waypoints.baseValue);
+//    if (lapLength > 0) {
+//        const std::string message = "Path counter built, length " + std::to_string(lapLength);
+//        showStatus(message);
+//    }
+//}
 
 // ---------------------------------------------------------------------------------
 // files
@@ -1713,7 +1746,7 @@ void Manager::drawStatusBar() {
     // short lived message (e.g. "layer is locked") sitting just above the status bar
     if (SDL_GetTicks() < m_StatusUntil && !m_StatusMessage.empty()) {
         const SDL_FRect note = { map.x, bar.y - kStatusBarHeight, map.w, (float)kStatusBarHeight };
-        SDL_SetRenderDrawColor(m_Renderer, 170, 40, 40, 225);
+        SDL_SetRenderDrawColor(m_Renderer, 60, 10, 10, 225);
         SDL_RenderFillRect(m_Renderer, &note);
         m_Text.draw(m_StatusMessage, note.x + 6, note.y + 2);
     }

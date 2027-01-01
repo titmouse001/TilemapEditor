@@ -101,7 +101,10 @@ public:
         const int base = waypointBase();
         if (base > 0) {
             for (const auto& layer : m_Map->layers) {
-                if (!layer->visible || layer->role != MapLayerRole::Waypoints) {
+              //  if (!layer->visible || layer->role != MapLayerRole::Waypoints) {
+              //      continue;
+              //  }
+                if (!layer->visible || layer->name != "counterTemp") {
                     continue;
                 }
 
@@ -116,12 +119,15 @@ public:
 
         for (const auto& layer : m_Map->layers) {
             if (!layer->visible) continue;
-            if (layer->role == MapLayerRole::PathCounter) {
-                renderPathCounterLayer(renderer, text, *layer);
-            }
-            else {
+          //  if (layer->role == MapLayerRole::PathCounter) {
+          //      renderPathCounterLayer(renderer, text, *layer);
+          //  }
+          //  else {
+
+        //    if (layer->name == "PathCounter") continue;
+
                 renderTileLayer(renderer, *layer);
-            }
+           // }
         }
 
         if (m_Hits && m_Hits->mode != HitOverlay::Off) {
@@ -245,7 +251,9 @@ private:
             for (int x = x0; x < x1; ++x) {
                 for (int i = m_Map->layerCount() - 1; i >= 0; --i) {
                     const MapDataLayer& layer = *m_Map->getLayer(i);
-                    if (!layer.visible || layer.role == MapLayerRole::PathCounter) continue;
+                    
+                    //if (!layer.visible || layer.role == MapLayerRole::PathCounter) continue;
+
                     const int id = layer.get(x, y);
                     const HitOverlay::Mark* mark = m_Hits->find(m_Anim ? m_Anim->frame(id) : id);
                     if (!mark) continue;
@@ -283,19 +291,19 @@ private:
     }
 
     // The path counter layer shows its numbers instead of tiles; id 1 (transparent) is left blank.
-    void renderPathCounterLayer(SDL_Renderer* renderer, TextRenderer& text, const MapDataLayer& layer) {
-        int x0, y0, x1, y1;
-        visibleCellRange(x0, y0, x1, y1, layer);
+    //void renderPathCounterLayer(SDL_Renderer* renderer, TextRenderer& text, const MapDataLayer& layer) {
+    //    int x0, y0, x1, y1;
+    //    visibleCellRange(x0, y0, x1, y1, layer);
 
-        for (int y = y0; y < y1; ++y) {
-            for (int x = x0; x < x1; ++x) {
-                const int id = layer.get(x, y);
-                if (id == 1 || id < 0) continue;
-                const SDL_FRect dst = cellToScreen(x, y);
-                SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-                SDL_RenderFillRect(renderer, &dst);
-                text.drawCentered(std::to_string(id), dst);
-            }
-        }
-    }
+    //    for (int y = y0; y < y1; ++y) {
+    //        for (int x = x0; x < x1; ++x) {
+    //            const int id = layer.get(x, y);
+    //            if (id == 1 || id < 0) continue;
+    //            const SDL_FRect dst = cellToScreen(x, y);
+    //            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    //            SDL_RenderFillRect(renderer, &dst);
+    //            text.drawCentered(std::to_string(id), dst);
+    //        }
+    //    }
+    //}
 };

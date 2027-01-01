@@ -151,121 +151,121 @@ namespace Waypoints {
         return highest;
     }
 
-    int fillPathCounter(const MapDataLayer& source, MapDataLayer& target, int baseValue) {
-        const std::map<int, SDL_Point> waypoints = collect(source, baseValue);
-        if (target.locked || waypoints.size() < 4) {
-            return 0;
-        }
+    //int fillPathCounter(const MapDataLayer& source, MapDataLayer& target, int baseValue) {
+    //    const std::map<int, SDL_Point> waypoints = collect(source, baseValue);
+    //    if (target.locked || waypoints.size() < 4) {
+    //        return 0;
+    //    }
 
-        // Waypoints 0+1 make the first gate (the start line), 2+3 the next, and so on.
-        const int gateCount = (waypoints.rbegin()->first + 1) / 2;
-        std::vector<Gate> gates(gateCount);
-        std::vector<bool> present(gateCount, false);
-        for (int i = 0; i < gateCount; ++i) {
-            const auto a = waypoints.find(i * 2);
-            const auto b = waypoints.find(i * 2 + 1);
-            if (a == waypoints.end() || b == waypoints.end()) {
-                continue;   // a missing waypoint leaves a gap in the track
-            }
-            gates[i] = { { (float)a->second.x, (float)a->second.y },
-                         { (float)b->second.x, (float)b->second.y } };
-            present[i] = true;
-        }
+    //    // Waypoints 0+1 make the first gate (the start line), 2+3 the next, and so on.
+    //    const int gateCount = (waypoints.rbegin()->first + 1) / 2;
+    //    std::vector<Gate> gates(gateCount);
+    //    std::vector<bool> present(gateCount, false);
+    //    for (int i = 0; i < gateCount; ++i) {
+    //        const auto a = waypoints.find(i * 2);
+    //        const auto b = waypoints.find(i * 2 + 1);
+    //        if (a == waypoints.end() || b == waypoints.end()) {
+    //            continue;   // a missing waypoint leaves a gap in the track
+    //        }
+    //        gates[i] = { { (float)a->second.x, (float)a->second.y },
+    //                     { (float)b->second.x, (float)b->second.y } };
+    //        present[i] = true;
+    //    }
 
-        std::vector<Section> sections;
-        float total = 0.0f;
-        auto addSection = [&](const Gate& from, Gate to) {
-            matchSides(from, to);
-            const float size = length(middle(from), middle(to));
-            sections.push_back({ from, to, total, size });
-            total += size;
-        };
-        for (int i = 0; i + 1 < gateCount; ++i) {
-            if (present[i] && present[i + 1]) {
-                addSection(gates[i], gates[i + 1]);
-            }
-        }
-        if (sections.empty() || total < 1.0f) {
-            return 0;
-        }
+    //    std::vector<Section> sections;
+    //    float total = 0.0f;
+    //    auto addSection = [&](const Gate& from, Gate to) {
+    //        matchSides(from, to);
+    //        const float size = length(middle(from), middle(to));
+    //        sections.push_back({ from, to, total, size });
+    //        total += size;
+    //    };
+    //    for (int i = 0; i + 1 < gateCount; ++i) {
+    //        if (present[i] && present[i + 1]) {
+    //            addSection(gates[i], gates[i + 1]);
+    //        }
+    //    }
+    //    if (sections.empty() || total < 1.0f) {
+    //        return 0;
+    //    }
 
-        // It's a lap if the last gate ends up near the first: within two track widths.
-        bool closed = false;
-        if (gateCount >= 3 && present.front() && present.back()) {
-            const Gate& first = gates.front();
-            const Gate& last = gates.back();
-            const float width = std::max(length(first.a, first.b), length(last.a, last.b));
-            if (length(middle(last), middle(first)) <= width * 2.0f) {
-                addSection(last, first);
-                closed = true;
-            }
-        }
+    //    // It's a lap if the last gate ends up near the first: within two track widths.
+    //    bool closed = false;
+    //    if (gateCount >= 3 && present.front() && present.back()) {
+    //        const Gate& first = gates.front();
+    //        const Gate& last = gates.back();
+    //        const float width = std::max(length(first.a, first.b), length(last.a, last.b));
+    //        if (length(middle(last), middle(first)) <= width * 2.0f) {
+    //            addSection(last, first);
+    //            closed = true;
+    //        }
+    //    }
 
-        // A whole number of counts per lap, so  laps * lapLength + cell  has no jump.
-        const int lapLength = (int)std::lround(total);
-        const float scale = (float)lapLength / total;
+    //    // A whole number of counts per lap, so  laps * lapLength + cell  has no jump.
+    //    const int lapLength = (int)std::lround(total);
+    //    const float scale = (float)lapLength / total;
 
-        const int w = target.getWidth();
-        const int h = target.getHeight();
-        std::vector<int> values((size_t)w * h, target.m_ClearValue);
-        std::vector<float> misses((size_t)w * h, std::numeric_limits<float>::max());
+    //    const int w = target.getWidth();
+    //    const int h = target.getHeight();
+    //    std::vector<int> values((size_t)w * h, target.m_ClearValue);
+    //    std::vector<float> misses((size_t)w * h, std::numeric_limits<float>::max());
 
-        for (const Section& s : sections) {
-            const Vec corner[4] = { s.from.a, s.from.b, s.to.b, s.to.a };
-            float minX = corner[0].x, maxX = corner[0].x;
-            float minY = corner[0].y, maxY = corner[0].y;
-            for (const Vec& c : corner) {
-                minX = std::min(minX, c.x);
-                maxX = std::max(maxX, c.x);
-                minY = std::min(minY, c.y);
-                maxY = std::max(maxY, c.y);
-            }
+    //    for (const Section& s : sections) {
+    //        const Vec corner[4] = { s.from.a, s.from.b, s.to.b, s.to.a };
+    //        float minX = corner[0].x, maxX = corner[0].x;
+    //        float minY = corner[0].y, maxY = corner[0].y;
+    //        for (const Vec& c : corner) {
+    //            minX = std::min(minX, c.x);
+    //            maxX = std::max(maxX, c.x);
+    //            minY = std::min(minY, c.y);
+    //            maxY = std::max(maxY, c.y);
+    //        }
 
-            for (int y = std::max(0, (int)minY - 1); y <= std::min(h - 1, (int)maxY + 1); ++y) {
-                for (int x = std::max(0, (int)minX - 1); x <= std::min(w - 1, (int)maxX + 1); ++x) {
-                    const Vec p = { (float)x, (float)y };
+    //        for (int y = std::max(0, (int)minY - 1); y <= std::min(h - 1, (int)maxY + 1); ++y) {
+    //            for (int x = std::max(0, (int)minX - 1); x <= std::min(w - 1, (int)maxX + 1); ++x) {
+    //                const Vec p = { (float)x, (float)y };
 
-                    // How far outside this section the cell is (0 = inside it).
-                    float miss = 0.0f;
-                    if (!insidePolygon(p, corner)) {
-                        miss = std::numeric_limits<float>::max();
-                        for (int i = 0, j = 3; i < 4; j = i++) {
-                            miss = std::min(miss, distanceToSegment(p, corner[i], corner[j]));
-                        }
-                        if (miss > kEdgeReach + 0.001f) {
-                            continue;
-                        }
-                    }
+    //                // How far outside this section the cell is (0 = inside it).
+    //                float miss = 0.0f;
+    //                if (!insidePolygon(p, corner)) {
+    //                    miss = std::numeric_limits<float>::max();
+    //                    for (int i = 0, j = 3; i < 4; j = i++) {
+    //                        miss = std::min(miss, distanceToSegment(p, corner[i], corner[j]));
+    //                    }
+    //                    if (miss > kEdgeReach + 0.001f) {
+    //                        continue;
+    //                    }
+    //                }
 
-                    // The section that holds the cell best wins; on a tie the earlier one does,
-                    // which keeps the start line itself at the low number.
-                    const size_t index = x + (size_t)y * w;
-                    if (miss >= misses[index]) {
-                        continue;
-                    }
-                    misses[index] = miss;
+    //                // The section that holds the cell best wins; on a tie the earlier one does,
+    //                // which keeps the start line itself at the low number.
+    //                const size_t index = x + (size_t)y * w;
+    //                if (miss >= misses[index]) {
+    //                    continue;
+    //                }
+    //                misses[index] = miss;
 
-                    // 0 on the 'from' gate, 1 on the 'to' gate.  Round a corner the gates are at an
-                    // angle, so equal values fan out: quick steps inside, repeats outside.
-                    const float d0 = distanceToSegment(p, s.from.a, s.from.b);
-                    const float d1 = distanceToSegment(p, s.to.a, s.to.b);
-                    const float t = (d0 + d1) > 0.0f ? d0 / (d0 + d1) : 0.5f;
+    //                // 0 on the 'from' gate, 1 on the 'to' gate.  Round a corner the gates are at an
+    //                // angle, so equal values fan out: quick steps inside, repeats outside.
+    //                const float d0 = distanceToSegment(p, s.from.a, s.from.b);
+    //                const float d1 = distanceToSegment(p, s.to.a, s.to.b);
+    //                const float t = (d0 + d1) > 0.0f ? d0 / (d0 + d1) : 0.5f;
 
-                    int distance = (int)std::lround((s.start + t * s.size) * scale);
-                    if (closed) {
-                        distance %= lapLength;
-                    }
-                    values[index] = kFirstValue + distance;
-                }
-            }
-        }
+    //                int distance = (int)std::lround((s.start + t * s.size) * scale);
+    //                if (closed) {
+    //                    distance %= lapLength;
+    //                }
+    //                values[index] = kFirstValue + distance;
+    //            }
+    //        }
+    //    }
 
-        // Written in one pass, which also clears anything left from an earlier outline.
-        for (int y = 0; y < h; ++y) {
-            for (int x = 0; x < w; ++x) {
-                target.set(x, y, values[x + (size_t)y * w]);
-            }
-        }
-        return lapLength;
-    }
+    //    // Written in one pass, which also clears anything left from an earlier outline.
+    //    for (int y = 0; y < h; ++y) {
+    //        for (int x = 0; x < w; ++x) {
+    //            target.set(x, y, values[x + (size_t)y * w]);
+    //        }
+    //    }
+    //    return lapLength;
+    //}
 }

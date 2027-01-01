@@ -125,7 +125,7 @@ private:
     void setDrawMode(DrawMode mode);
     void recalcWaypointCounter();
     void waypointCommand(int which);              // 0 place, 1 relocate
-    void fillPathCounter();
+   // void fillPathCounter();
     void toggleWaypointMode();
     void enterWaypointMode();                     // also selects the Waypoints layer
     void leaveWaypointMode();                     // back to the mode used before (no-op otherwise)

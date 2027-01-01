@@ -43,7 +43,7 @@ inline const std::vector<HelpLine>& getHelpText() {
         { HelpStyle::Bullet,  "{U} or {Ctrl+Z} - undo." },
         { HelpStyle::Bullet,  "{L} - Line tool (joined).   {M} - Brush As Pattern on / off." },
         { HelpStyle::Bullet,  "{+} and {-} - zoom.   {Ctrl+0} - reset zoom to the configured default." },
-        { HelpStyle::Bullet,  "{W}, {E}, {T}, {Q} - waypoint tools (see Waypoints below)." },
+        { HelpStyle::Bullet,  "{W}, {E}, {Q} - waypoint tools (see Waypoints below)." },
         { HelpStyle::Bullet,  "{Ctrl+N}, {Ctrl+O}, {Ctrl+S} - new, open, save." },
         { HelpStyle::Bullet,  "{F1} - this help.   {F11} - full screen." },
 
@@ -95,9 +95,6 @@ inline const std::vector<HelpLine>& getHelpText() {
         { HelpStyle::Bullet,  "Edit > Waypoints ({Q}) - mouse mode for waypoints. Click an empty cell to place one, drag one to move it, "
                               "or click one to pick it up and click again to put it down. {Q} again, choosing tiles or a tool, or changing "
                               "layer returns to the previous mode. A waypoint still being carried goes back where it was." },
-        { HelpStyle::Bullet,  "{T} - builds the path counter: waypoints become distance numbers on the PathCounter layer. Both layers "
-                              "must exist and PathCounter must not be locked. Place waypoints in pairs, one on each side of the track, going round in the "
-                              "direction of the race. The first pair is the start line. Add more pairs on tight corners." },
 
         { HelpStyle::Heading, "Configuration.xml" },
         { HelpStyle::Bullet,  "Tiles - Image, Width, Height. Numbers and Arrows - generated tiles, ids carry on after the image." },

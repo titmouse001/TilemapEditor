@@ -125,14 +125,14 @@ namespace {
             out = value != 0;
         }
 
-        void read(const char* key, MapLayerRole& out) {
-            std::string text;
-            read(key, text);
-            if (text.empty()) return;
-            if (text == "Waypoints")        out = MapLayerRole::Waypoints;
-            else if (text == "PathCounter") out = MapLayerRole::PathCounter;
-            else SDL_Log("Config: unknown %s=\"%s\" (use Waypoints or PathCounter)", key, text.c_str());
-        }
+        //void read(const char* key, MapLayerRole& out) {
+        //    std::string text;
+        //    read(key, text);
+        //    if (text.empty()) return;
+        //    if (text == "Waypoints")        out = MapLayerRole::Waypoints;
+        ////    else if (text == "PathCounter") out = MapLayerRole::PathCounter;
+        // //   else SDL_Log("Config: unknown %s=\"%s\" (use Waypoints or PathCounter)", key, text.c_str());
+        //}
 
         // "#RRGGBB" or "#RRGGBBAA"
         void read(const char* key, SDL_Color& out) {
@@ -306,7 +306,7 @@ void Config::parseTag(const std::string& tag) {
         LayerConfig layer;
         attributes.read("ID", id);
         attributes.read("Name", layer.name);
-        attributes.read("Role", layer.role);
+        //attributes.read("Role", layer.role);
         attributes.read("Enabled", layer.enabled);
         attributes.read("Locked", layer.locked);
         if (id < 1 || id > Map::kMaxLayers || layer.name.empty()) {

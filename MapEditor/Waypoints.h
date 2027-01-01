@@ -41,5 +41,5 @@ namespace Waypoints {
 
     // 'T' - fill the track between the waypoint pairs with the distance from the start line,
     // counting up from 2.  Returns the length of the track (0 if nothing was built).
-    int fillPathCounter(const MapDataLayer& source, MapDataLayer& target, int baseValue);
+  //  int fillPathCounter(const MapDataLayer& source, MapDataLayer& target, int baseValue);
 }

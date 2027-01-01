@@ -40,8 +40,8 @@
   <Layer ID="4" Name="Top Layer"    Enabled="1" Locked="0" />
   <Layer ID="5" Name="Arrow Layer"  Enabled="1" Locked="0" />
   <Layer ID="6" Name="Start Layer"  Enabled="1" Locked="0" />
-  <Layer ID="7" Name="PathCounter"  Enabled="1" Locked="0" Role="PathCounter"/>
-  <Layer ID="8" Name="counterTemp"  Enabled="1" Locked="0" Role="Waypoints" />
-  <Layer ID="9" Name="SPARE3"       Enabled="1" Locked="0" />
+  <Layer ID="7" Name="PathCounter"  Enabled="1" Locked="0" />
+  <Layer ID="8" Name="counterTemp"  Enabled="1" Locked="0" />
+  <Layer ID="9" Name="SPARE3"       Enabled="0" Locked="0" />
 
 </Data>

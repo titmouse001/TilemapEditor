@@ -158,6 +158,7 @@ xcopy /Y /D ".\Libs\SDL3\Release\*.dll" "$(OutDir)"
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="Commands.h" />
+    <ClInclude Include="Config.h" />
     <ClInclude Include="DataTypes.h" />
     <ClInclude Include="HelpText.h" />
     <ClInclude Include="Manager.h" />

@@ -87,7 +87,7 @@ struct ViewConfig {
 
 struct LayerConfig {
     std::string name;                           // empty = no <Layer> line for this ID
-    MapLayerRole role = MapLayerRole::Normal;
+ //   MapLayerRole role = MapLayerRole::Normal;
     bool enabled = true;
     bool locked = false;
 };
