@@ -101,13 +101,9 @@ public:
         const int base = waypointBase();
         if (base > 0) {
             for (const auto& layer : m_Map->layers) {
-              //  if (!layer->visible || layer->role != MapLayerRole::Waypoints) {
-              //      continue;
-              //  }
-                if (!layer->visible || layer->name != "counterTemp") {
+                if (!layer->visible || layer->name != "WayPoints  ") {
                     continue;
                 }
-
                 int x0, y0, x1, y1;
                 visibleCellRange(x0, y0, x1, y1, *layer);
                 for (const auto& entry : Waypoints::collect(*layer, base, x0, y0, x1, y1)) {
@@ -118,16 +114,9 @@ public:
         }
 
         for (const auto& layer : m_Map->layers) {
-            if (!layer->visible) continue;
-          //  if (layer->role == MapLayerRole::PathCounter) {
-          //      renderPathCounterLayer(renderer, text, *layer);
-          //  }
-          //  else {
-
-        //    if (layer->name == "PathCounter") continue;
-
-                renderTileLayer(renderer, *layer);
-           // }
+          if (layer->visible && !layer->logical) {
+            renderTileLayer(renderer, *layer);
+          }
         }
 
         if (m_Hits && m_Hits->mode != HitOverlay::Off) {
@@ -227,9 +216,8 @@ private:
         for (int y = y0; y < y1; ++y) {
             for (int x = x0; x < x1; ++x) {
                 const int id = layer.get(x, y);
-
-                // Skip empty and 1=transparent cells.
-                if (id < 0 || id == 1) continue;
+                                
+                if (id < 0 || id == 1) continue;  // Skip empty and 1=transparent cells.
 
                 const int shown = m_Anim ? m_Anim->frame(id) : id;
                 if (shown == 1) continue;
@@ -284,7 +272,7 @@ private:
         }
 
         for (const auto& entry : waypoints) {
-            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            SDL_SetRenderDrawColor(renderer, 222, 0, 0, 128);
             SDL_RenderFillRect(renderer, &entry.second);
             text.drawCentered(std::to_string(entry.first + 1), entry.second);
         }

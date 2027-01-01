@@ -13,7 +13,7 @@
 //
 //   <Data>
 //     <Map   Width="128" Height="128" />
-//     <Layer ID="8" Name="counterTemp" Role="Waypoints" Enabled="1" Locked="0" />
+//     <Layer ID="8" Name="WayPoints  " Enabled="1" Locked="0" />
 //   </Data>
 //
 // Anything left out keeps the default shown in the structs below.  This is not a general
@@ -90,6 +90,7 @@ struct LayerConfig {
  //   MapLayerRole role = MapLayerRole::Normal;
     bool enabled = true;
     bool locked = false;
+    bool logical = false;
 };
 
 class Config {

@@ -1300,14 +1300,19 @@ int Manager::configuredLayerCount() const {
     return std::max(count, 1);
 }
 
-// Gives a new or loaded layer the role and lock of the <Layer> line with the same name.
-// Neither is stored in .map files.  Layers without a line stay normal and unlocked.
+// Gives a new or loaded layer the role and lock of the <Layer> line with the
+// same name. Neither is stored in .map files.  Layers without a line stay
+// normal and unlocked.
 void Manager::applyLayerConfig(MapDataLayer& layer) {
-    const LayerConfig* config = m_Config.findLayer(layer.name);
-   // layer.role = config ? config->role : MapLayerRole::Normal;
-    if (config && config->locked) {
-        layer.locked = true;
-    }
+  const LayerConfig* config = m_Config.findLayer(layer.name);
+  // layer.role = config ? config->role : MapLayerRole::Normal;
+  //   if (config && config->locked) {
+  //       layer.locked = true;
+  //  }
+  if (config != nullptr) {
+    layer.logical = config->logical;
+    layer.locked = config->locked;
+  }
 }
 
 bool Manager::isEditable(MapDataLayer* layer) {
@@ -1354,7 +1359,7 @@ void Manager::recalcWaypointCounter() {
     int highest = -1;
     for (const auto& layer : m_Map->layers) {
       //  if (layer->role == MapLayerRole::Waypoints) {
-       if (layer->name == "counterTemp") {
+       if (layer->name == "WayPoints  ") {
             highest = std::max(highest, Waypoints::highestId(*layer, m_Waypoints.baseValue));
         }
     }
@@ -1372,7 +1377,7 @@ void Manager::waypointCommand(int which) {
     //    showStatus("Select the layer configured as Waypoints first");
     //    return;
     //}
-    if (!layer || layer->name != "counterTemp") {
+    if (!layer || layer->name != "WayPoints  ") {
         showStatus("Select the Waypoints layer first");
         return;
     }
@@ -1397,7 +1402,7 @@ void Manager::waypointCommand(int which) {
 
 void Manager::enterWaypointMode() {
   // MapDataLayer* layer = m_Map->findLayer(MapLayerRole::Waypoints);
-  MapDataLayer* layer = m_Map->findLayer("counterTemp");
+  MapDataLayer* layer = m_Map->findLayer("WayPoints  ");
 
   if (!layer) {
     showStatus("No layer is configured as Waypoints (Configuration.xml)");
@@ -1447,7 +1452,7 @@ void Manager::checkWaypointLayer() {
   //      leaveWaypointMode();
   //  }
     const MapDataLayer* layer = m_Map->current();
-    if (!layer || layer->name != "counterTemp" || !layer->visible) {
+    if (!layer || layer->name != "WayPoints  " || !layer->visible) {
         leaveWaypointMode();
     }
 }
@@ -1472,7 +1477,7 @@ void Manager::beginWaypointPress(SDL_Point cell) {
 //    const bool onWaypoint = layer && layer->role == MapLayerRole::Waypoints &&
  //                           m_Waypoints.enabled() && id >= m_Waypoints.baseValue;
 
-    const bool onWaypoint = layer && layer->name == "counterTemp" &&
+    const bool onWaypoint = layer && layer->name == "WayPoints  " &&
         m_Waypoints.enabled() && id >= m_Waypoints.baseValue;
 
 
@@ -1607,7 +1612,7 @@ bool Manager::loadFromFile(const std::string& path) {
     m_Map->setListener(&m_Undo);
     m_Map->currentLayer = 0;
     for (auto& layer : m_Map->layers) {
-        applyLayerConfig(*layer);   // role and lock come from Configuration.xml, not the .map file
+        applyLayerConfig(*layer);   //lock comes from Configuration.xml, not the .map file
     }
     m_Map->name = fileNameOnly(path);
     m_CurrentFile = path;

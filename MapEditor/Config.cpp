@@ -309,6 +309,9 @@ void Config::parseTag(const std::string& tag) {
         //attributes.read("Role", layer.role);
         attributes.read("Enabled", layer.enabled);
         attributes.read("Locked", layer.locked);
+        
+        attributes.read("LogicalOnly", layer.logical);
+
         if (id < 1 || id > Map::kMaxLayers || layer.name.empty()) {
             SDL_Log("Config: a <Layer> needs a Name and an ID from 1 to %d, line ignored", Map::kMaxLayers);
             return;

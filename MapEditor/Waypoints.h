@@ -14,7 +14,7 @@
 // track is drawn as numbered black boxes joined by yellow lines, and the
 // 'T' command turns the outline into a "distance from start" counter layer.
 struct WaypointState {
-    int baseValue = 0;      // first id that means "waypoint"
+    int baseValue = 0;      // first id that means "WayPoints  "
     int counter = 0;        // id the next placed waypoint will get
     int toMove = 0;         // waypoint currently picked up by the relocate command (0 = none)
 

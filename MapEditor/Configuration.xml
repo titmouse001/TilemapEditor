@@ -14,8 +14,7 @@
   <Numbers From="-40" To="19" Colour="#FFFF00" Background="#20206080" Plus="1" Name="Anim" />
 
   <!-- File > New Hit Map.  A fill is "Empty" or "SetName:value", e.g. "Green:1". -->
-  <HitMap File="HitMap.map" TileLayer="Tiles" HitLayer="Hit" AnimLayer="Anim"
-          HitFill="Empty" AnimFill="Empty" />
+  <HitMap File="HitMap.map" TileLayer="Tiles" HitLayer="Hit" AnimLayer="Anim" HitFill="Empty" AnimFill="Empty" />
 
   <!-- Anim menu.  ZeroId="n" forces the tile id that means "no movement" in a loaded hit map. -->
   <Anim FrameRate="8" />
@@ -40,8 +39,9 @@
   <Layer ID="4" Name="Top Layer"    Enabled="1" Locked="0" />
   <Layer ID="5" Name="Arrow Layer"  Enabled="1" Locked="0" />
   <Layer ID="6" Name="Start Layer"  Enabled="1" Locked="0" />
-  <Layer ID="7" Name="PathCounter"  Enabled="1" Locked="0" />
-  <Layer ID="8" Name="counterTemp"  Enabled="1" Locked="0" />
-  <Layer ID="9" Name="SPARE3"       Enabled="0" Locked="0" />
+  <Layer ID="7" Name="WayPoints  "  Enabled="1" Locked="0" LogicalOnly="1"/>
+  <Layer ID="8" Name="SPARE"        Enabled="0" Locked="0" />
+  <Layer ID="9" Name="SPARE"        Enabled="0" Locked="0" />  
+
 
 </Data>

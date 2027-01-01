@@ -94,7 +94,7 @@ namespace WinMenu {
         add(g_EditMenu, CMD_EDIT_PATTERN, L"Brush As Pattern\tM");
         AppendMenuW(g_EditMenu, MF_SEPARATOR, 0, nullptr);
         add(g_EditMenu, CMD_EDIT_WAYPOINTS, L"Waypoints\tQ");
-        add(g_EditMenu, CMD_EDIT_PATH_COUNTER, L"Build Path Counter\tT");
+     //   add(g_EditMenu, CMD_EDIT_PATH_COUNTER, L"Build Path Counter\tT");
         AppendMenuW(bar, MF_POPUP, (UINT_PTR)g_EditMenu, L"Edit");
 
         HMENU brush = CreatePopupMenu();

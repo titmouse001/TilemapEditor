@@ -36,6 +36,7 @@ public:
 
     std::string name;
   //  MapLayerRole role = MapLayerRole::Normal;
+    bool logical = false;
     bool visible = true;
     bool locked = false;        // a locked layer silently refuses every edit (not saved in the .map file)
     int  m_ClearValue = 0;      // what "clear" fills this layer with (0 first layer, 1 = transparent block for the others)
